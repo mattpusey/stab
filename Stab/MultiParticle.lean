@@ -621,7 +621,7 @@ generated, under sequential composition, parallel composition and convex mixture
 
 As in the single-qudit case this is the paper's wording read literally: measurements are
 destructive measurements of single Weyl operators, and no state-update rule or joint
-measurement is assumed. Both are derived in `Stab.Luders`. -/
+measurement is assumed. -/
 inductive IsMultiStabilizerProc : ∀ {m n : ℕ}, Proc (Reg d) m n → Prop
   | prep {n : ℕ} {ρ : Matrix (Reg d n) (Reg d n) ℂ}
       (hρ : IsPureStabilizerState (multiW : (Fin n → PhaseSpace d) → _) ρ) :

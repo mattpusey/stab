@@ -10,5 +10,4 @@ import Stab.MainTheorem
 import Stab.Tensor
 import Stab.MultiParticle
 import Stab.Existence
-import Stab.Luders
 import Stab.Computation

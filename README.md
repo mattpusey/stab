@@ -14,8 +14,8 @@ together with the representation (structure) theorem it relies on, from
 
 **Status (branch `claude/original-statement-luders`): work in progress.** This branch reads the
 paper's definition of the stabilizer subtheory literally (destructive measurements of single Weyl
-operators) and derives the Lüders rule instead of assuming it or assuming joint measurements;
-see "Modelling choices". The branch `claude/pensive-meitner-16rdki` has the complete
+operators), with no update rule and no joint measurements, and replaces the steps that seemed to
+need them by state-based arguments; see "Modelling choices". The branch `claude/pensive-meitner-16rdki` has the complete
 formalisation with joint measurements of commuting sets as generators. The intended content,
 once the remaining `sorry`s are closed (check with `lake env lean scripts/AxiomAudit.lean`):
 
@@ -57,7 +57,6 @@ Lean `v4.36.0`, Mathlib `v4.36.0` (see `lean-toolchain`, `lakefile.toml`).
 | `Stab/Tensor.lean` | | tensor products of operators and frames, registers of qudits, parallel composition of processes |
 | `Stab/MultiParticle.lean` | Thm 1, App. C.4 | `multiStabilizerTheory d`, `RegisterModel`, the structure theorem with parallel composition, multi-particle main theorem |
 | `Stab/Existence.lean` | Thm 1(a) | Gross's representation is nonnegative on the stabilizer subtheory |
-| `Stab/Luders.lean` | | the Lüders rule and joint measurements of commuting Weyl operators are derivable for registers of qudits |
 | `Stab/Computation.lean` | Thm 2 | negativity in Gross's representation implies contextuality |
 
 Main statements:
@@ -96,13 +95,19 @@ They are the things to check first.
    single Weyl operators. The spectral projectors of each Weyl operator are effects; no joint
    measurement of commuting sets and no state-update rule is assumed. (The branch
    `claude/pensive-meitner-16rdki` instead takes joint measurements of commuting sets of Weyl
-   operators as generators.) Two things replace what the stronger definitions provided:
-   * for registers of qudits, the Lüders rule `ρ ↦ P ρ P`, and with it sequential and joint
-     measurements of commuting Weyl operators, is *derived* (`Stab/Luders.lean`), using an
-     ancilla, a controlled Weyl gate and a destructive measurement of the ancilla;
-   * for a single qudit, where no ancilla is available, the step before Eq. (C19) uses that
-     two commuting Weyl operators have a joint eigenbasis of stabilizer *states*
-     (`Stab.exists_joint_eigenbasis`), rather than their joint measurement.
+   operators as generators.) Where the paper's arguments appear to need more than this, the
+   formal proofs use *state-based* arguments instead:
+   * Lemma 3 for degenerate measurements, and full-dimensionality: every spectral projector of
+     a Weyl operator is a sum of pure stabilizer states
+     (`Stab.IsEigenProj.eq_sum_isPureStabilizerState`);
+   * the step before Eq. (C19): two commuting Weyl operators have a joint eigenbasis of pure
+     stabilizer states (`Stab.exists_joint_eigenbasis`). Every ontic state is in the support of
+     one of them, and on that support the outcomes of the two operators and of their product
+     (itself a Weyl operator, up to a phase) are fixed, so they multiply. No joint measurement
+     is needed.
+
+   This relies on item i) of the paper's definition being read as including the joint
+   eigenstates of *sets* of Weyl operators as preparable states.
 3. **A diagram-preserving quasiprobability representation** (`QuasiModel`) is a map `ξ` from
    processes `s → t` to real `Λ t × Λ s` matrices with: `ξ id = 1`, `ξ (g ∘ f) = ξ g * ξ f`,
    one-point sample space for the trivial system, discarding ↦ all-ones row, closed diagrams ↦
