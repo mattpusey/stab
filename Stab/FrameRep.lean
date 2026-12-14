@@ -95,6 +95,108 @@ structure FrameRep extends Frame H Λ where
 
 namespace FrameRep
 
+/-! ### Linear-algebra helpers -/
+
+section Helpers
+
+omit [Fintype H] [DecidableEq Λ]
+
+theorem ofReal_smul_matrix (r : ℝ) (M : Matrix H H ℂ) : ((r : ℂ) • M) = r • M := by
+  ext i j; simp [Complex.real_smul]
+
+omit [Fintype H] in
+/-- Every complex matrix is `A + i B` with `A`, `B` Hermitian. -/
+theorem exists_isHermitian_add_I_smul (M : Matrix H H ℂ) :
+    ∃ A B : Matrix H H ℂ, A.IsHermitian ∧ B.IsHermitian ∧ M = A + Complex.I • B := by
+  refine ⟨(1/2 : ℂ) • (M + Mᴴ), (-Complex.I / 2) • (M - Mᴴ), ?_, ?_, ?_⟩
+  · simp [IsHermitian, conjTranspose_smul, add_comm]
+  · simp only [IsHermitian, conjTranspose_smul, conjTranspose_sub, conjTranspose_conjTranspose]
+    ext i j; simp [Complex.ext_iff]; constructor <;> ring
+  · ext i j; simp [Complex.ext_iff]; constructor <;> ring
+
+variable [Fintype H]
+
+/-- The trace pairing is nondegenerate. -/
+theorem eq_zero_of_forall_trace_mul (N : Matrix H H ℂ) (h : ∀ X, (N * X).trace = 0) :
+    N = 0 := by
+  classical
+  ext i j
+  simpa [trace_mul_single] using h (Matrix.single j i 1)
+
+/-- The trace of a product of Hermitian matrices is real. -/
+theorem ofReal_re_trace_mul {A B : Matrix H H ℂ} (hA : A.IsHermitian) (hB : B.IsHermitian) :
+    (((A * B).trace.re : ℝ) : ℂ) = (A * B).trace := by
+  have h : star (A * B).trace = (A * B).trace := by
+    rw [← trace_conjTranspose, conjTranspose_mul, hA.eq, hB.eq, trace_mul_comm]
+  apply Complex.ext
+  · simp
+  · simp only [Complex.ofReal_im]
+    have := congrArg Complex.im h
+    simp at this
+    linarith
+
+omit [Fintype H] in
+/-- A real-linearly independent family of Hermitian matrices is complex-linearly independent. -/
+theorem linearIndependent_complex_of_real {F : Λ → Matrix H H ℂ} (hF : ∀ l, (F l).IsHermitian)
+    (hli : LinearIndependent ℝ F) : LinearIndependent ℂ F := by
+  classical
+  rw [linearIndependent_iff'] at hli ⊢
+  intro s g hg i hi
+  have hc : ∑ i ∈ s, star (g i) • F i = 0 := by
+    have := congrArg conjTranspose hg
+    simpa [conjTranspose_sum, conjTranspose_smul, (hF _).eq] using this
+  have hre : ∑ i ∈ s, (g i).re • F i = 0 := by
+    have e : ∀ i, (((g i).re : ℂ)) • F i
+        = (1/2 : ℂ) • (g i • F i) + (1/2 : ℂ) • (star (g i) • F i) := by
+      intro i
+      rw [Complex.re_eq_add_conj, smul_smul, smul_smul, ← add_smul]
+      congr 1
+      simp only [Complex.star_def]
+      ring
+    simp_rw [← ofReal_smul_matrix, e, Finset.sum_add_distrib, ← Finset.smul_sum, hg, hc,
+      smul_zero, add_zero]
+  have him : ∑ i ∈ s, (g i).im • F i = 0 := by
+    have e : ∀ i, (((g i).im : ℂ)) • F i
+        = (1 / (2 * Complex.I)) • (g i • F i) - (1 / (2 * Complex.I)) • (star (g i) • F i) := by
+      intro i
+      rw [Complex.im_eq_sub_conj, smul_smul, smul_smul, ← sub_smul]
+      congr 1
+      simp only [Complex.star_def]
+      ring
+    simp_rw [← ofReal_smul_matrix, e, Finset.sum_sub_distrib, ← Finset.smul_sum, hg, hc,
+      smul_zero, sub_zero]
+  exact Complex.ext (by simpa using hli s _ hre i hi) (by simpa using hli s _ him i hi)
+
+omit [Fintype H] in
+/-- A family spanning the Hermitian matrices over `ℝ` spans all matrices over `ℂ`. -/
+theorem top_le_span_complex_of_real {F : Λ → Matrix H H ℂ}
+    (hspan : ∀ M : Matrix H H ℂ, M.IsHermitian → M ∈ Submodule.span ℝ (Set.range F)) :
+    ⊤ ≤ Submodule.span ℂ (Set.range F) := by
+  intro M _
+  obtain ⟨A, B, hA, hB, rfl⟩ := exists_isHermitian_add_I_smul M
+  have h1 : ∀ X : Matrix H H ℂ, X.IsHermitian → X ∈ Submodule.span ℂ (Set.range F) :=
+    fun X hX => Submodule.span_le_restrictScalars ℝ ℂ _ (hspan X hX)
+  exact add_mem (h1 A hA) (Submodule.smul_mem _ _ (h1 B hB))
+
+omit [Fintype H] in
+theorem exists_eq_sum_smul [Fintype Λ] {F : Λ → Matrix H H ℂ}
+    (hspan : ∀ M : Matrix H H ℂ, M.IsHermitian → M ∈ Submodule.span ℝ (Set.range F))
+    (X : Matrix H H ℂ) : ∃ c : Λ → ℂ, ∑ l, c l • F l = X :=
+  (Submodule.mem_span_range_iff_exists_fun ℂ).1
+    (top_le_span_complex_of_real hspan (Submodule.mem_top (x := X)))
+
+/-- Two matrices with the same trace pairing against a spanning family are equal. -/
+theorem eq_of_trace_mul_eq [Fintype Λ] {F : Λ → Matrix H H ℂ}
+    (hspan : ∀ M : Matrix H H ℂ, M.IsHermitian → M ∈ Submodule.span ℝ (Set.range F))
+    {N N' : Matrix H H ℂ} (h : ∀ m, (N * F m).trace = (N' * F m).trace) : N = N' := by
+  apply sub_eq_zero.1
+  apply eq_zero_of_forall_trace_mul
+  intro X
+  obtain ⟨c, rfl⟩ := exists_eq_sum_smul hspan X
+  simp [Matrix.mul_sum, trace_sum, Matrix.sub_mul, h]
+
+end Helpers
+
 /-- A frame representation `R` is *nonnegative* on the subtheory `T`: every state, effect and
 transformation of `T` is represented by nonnegative numbers. Via the structure theorem
 (`Stab.QuasiModel.IsNonneg.frameRep`) this is the paper's "nonnegative and diagram-preserving
@@ -105,15 +207,32 @@ abbrev IsNonneg (R : FrameRep H Λ) (T : Subtheory H) : Prop := R.toFrame.IsNonn
 /-! ### Basic structure of frame representations -/
 
 theorem linearIndependent_F (R : FrameRep H Λ) : LinearIndependent ℝ R.F := by
-  sorry
+  classical
+  rw [linearIndependent_iff']
+  intro s g hg i hi
+  have := congrArg (fun M => (R.D i * M).trace) hg
+  simpa [Matrix.mul_sum, trace_sum, R.trace_D_mul_F, hi] using this
 
 theorem linearIndependent_D (R : FrameRep H Λ) : LinearIndependent ℝ R.D := by
-  sorry
+  classical
+  rw [linearIndependent_iff']
+  intro s g hg i hi
+  have := congrArg (fun M => (M * R.F i).trace) hg
+  simpa [Matrix.sum_mul, trace_sum, R.trace_D_mul_F, hi] using this
 
 /-- The `D_λ` also span the Hermitian operators (the last claim of Lemma 1). -/
 theorem span_D (R : FrameRep H Λ) (M : Matrix H H ℂ) (hM : M.IsHermitian) :
     M ∈ Submodule.span ℝ (Set.range R.D) := by
-  sorry
+  have : Finite Λ := R.linearIndependent_F.finite_of_isNoetherian
+  let _ : Fintype Λ := Fintype.ofFinite Λ
+  have hM' : M = ∑ l, (R.F l * M).trace.re • R.D l := by
+    simp_rw [← ofReal_smul_matrix, ofReal_re_trace_mul (R.F_isHermitian _) hM]
+    apply eq_of_trace_mul_eq R.span_F
+    intro m
+    simp [Matrix.sum_mul, trace_sum, R.trace_D_mul_F, trace_mul_comm M]
+  rw [hM']
+  exact Submodule.sum_mem _ fun l _ =>
+    Submodule.smul_mem _ _ (Submodule.subset_span ⟨l, rfl⟩)
 
 variable [Fintype Λ]
 
@@ -121,16 +240,25 @@ variable [Fintype Λ]
 `M = ∑ λ, tr (D_λ M) F_λ`. -/
 theorem eq_sum_trace_D_mul_smul_F (R : FrameRep H Λ) (M : Matrix H H ℂ) :
     M = ∑ l, (R.D l * M).trace • R.F l := by
-  sorry
+  obtain ⟨c, rfl⟩ := exists_eq_sum_smul R.span_F M
+  refine Finset.sum_congr rfl fun l _ => ?_
+  congr 1
+  simp [Matrix.mul_sum, trace_sum, R.trace_D_mul_F]
 
 /-- `∑ λ, D_λ = 1` (Eq. (3)). -/
 theorem sum_D (R : FrameRep H Λ) [DecidableEq H] : ∑ l, R.D l = 1 := by
-  sorry
+  apply eq_of_trace_mul_eq R.span_F
+  intro m
+  simp [Matrix.sum_mul, trace_sum, R.trace_D_mul_F, R.trace_F]
 
 /-- The sample space of a minimal frame representation of a `d`-dimensional system has exactly
 `d ^ 2` elements (the "ontic states"). -/
 theorem card_eq (R : FrameRep H Λ) : Fintype.card Λ = Fintype.card H ^ 2 := by
-  sorry
+  let b := Module.Basis.mk (linearIndependent_complex_of_real R.F_isHermitian
+    R.linearIndependent_F) (top_le_span_complex_of_real R.span_F)
+  have := Module.finrank_eq_card_basis b
+  rw [Module.finrank_matrix, Module.finrank_self] at this
+  rw [← this, sq, mul_one]
 
 /-- The quantum probabilities are recovered from the representation (Eq. (6)):
 `tr (E ℰ(ρ)) = ∑ λ' λ, ξ_E(λ') ξ_ℰ(λ'|λ) ξ_ρ(λ)`. -/
@@ -138,18 +266,44 @@ theorem born_rule (R : FrameRep H Λ) {ρ E : Matrix H H ℂ}
     {Φ : Matrix H H ℂ →ₗ[ℂ] Matrix H H ℂ} (hρ : ρ.IsHermitian) (hE : E.IsHermitian)
     (hΦ : ∀ M : Matrix H H ℂ, M.IsHermitian → (Φ M).IsHermitian) :
     (E * Φ ρ).trace.re = ∑ l', ∑ l, R.effectRep E l' * R.transRep Φ l' l * R.stateRep ρ l := by
-  sorry
+  have hρ' := R.eq_sum_trace_D_mul_smul_F ρ
+  have hΦ' : ∀ l, Φ (R.F l) = ∑ l', (R.D l' * Φ (R.F l)).trace • R.F l' :=
+    fun l => R.eq_sum_trace_D_mul_smul_F _
+  have key : (E * Φ ρ).trace = ((∑ l', ∑ l, R.effectRep E l' * R.transRep Φ l' l *
+      R.stateRep ρ l : ℝ) : ℂ) := by
+    unfold Frame.effectRep Frame.transRep Frame.stateRep
+    push_cast
+    simp_rw [ofReal_re_trace_mul (R.F_isHermitian _) hE,
+      ofReal_re_trace_mul (R.D_isHermitian _) (hΦ _ (R.F_isHermitian _)),
+      ofReal_re_trace_mul (R.D_isHermitian _) hρ]
+    have h1 : Φ ρ = ∑ l, (R.D l * ρ).trace • ∑ l', (R.D l' * Φ (R.F l)).trace • R.F l' := by
+      conv_lhs => rw [hρ', map_sum]
+      refine Finset.sum_congr rfl fun l _ => ?_
+      rw [map_smul, ← hΦ' l]
+    rw [h1]
+    simp only [Matrix.mul_sum, Matrix.mul_smul, trace_sum, trace_smul, smul_eq_mul,
+      Finset.mul_sum]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun l' _ => Finset.sum_congr rfl fun l _ => ?_
+    rw [trace_mul_comm E]
+    ring
+  rw [key, Complex.ofReal_re]
 
 /-- A state is represented by a normalised quasiprobability distribution. -/
 theorem sum_stateRep (R : FrameRep H Λ) (ρ : Matrix H H ℂ) :
     ∑ l, R.stateRep ρ l = ρ.trace.re := by
-  sorry
+  classical
+  unfold Frame.stateRep
+  rw [← Complex.re_sum, ← trace_sum, ← Finset.sum_mul, R.sum_D, Matrix.one_mul]
 
 /-- A unitary superoperator is represented by a quasistochastic matrix whose columns sum to
 one. -/
 theorem sum_transRep_superop (R : FrameRep H Λ) [DecidableEq H] {U : Matrix H H ℂ}
     (hU : U ∈ unitaryGroup H ℂ) (l : Λ) : ∑ l', R.transRep (superop U) l' l = 1 := by
-  sorry
+  unfold Frame.transRep
+  rw [← Complex.re_sum, ← trace_sum, ← Finset.sum_mul, R.sum_D, Matrix.one_mul, superop_apply,
+    Matrix.trace_mul_cycle, ← Matrix.star_eq_conjTranspose, (Matrix.mem_unitaryGroup_iff').1 hU,
+    Matrix.one_mul, R.trace_F, Complex.one_re]
 
 /-! ### Lemma 1: uniqueness of the dual basis -/
 
@@ -157,7 +311,17 @@ omit [Fintype Λ] in
 /-- **Lemma 1** (uniqueness). A frame representation is determined by its frame `F`: the dual
 `D` satisfying Eq. (B1) is unique. -/
 theorem ext_F {R R' : FrameRep H Λ} (h : R.F = R'.F) : R = R' := by
-  sorry
+  obtain ⟨⟨F, D⟩, hF, hD, hs, ht, hd⟩ := R
+  obtain ⟨⟨F', D'⟩, hF', hD', hs', ht', hd'⟩ := R'
+  simp only at h
+  subst h
+  have : Finite Λ := (linearIndependent_F ⟨⟨F, D⟩, hF, hD, hs, ht, hd⟩).finite_of_isNoetherian
+  let _ : Fintype Λ := Fintype.ofFinite Λ
+  have : D = D' := funext fun l => eq_of_trace_mul_eq hs fun m => by
+    simp only at hd hd'
+    rw [hd, hd']
+  subst this
+  rfl
 
 /-- **Lemma 1** (existence). Every basis `F` of the Hermitian operators consisting of
 unit-trace operators is the frame of a frame representation: there are Hermitian operators
