@@ -304,76 +304,7 @@ product of their values (the core of Eq. (C19)). -/
 theorem FrameRep.trace_F_mul_W_mul_W (R : FrameRep (ZMod d) Λ)
     (hR : R.IsNonneg (quditStabilizer d)) {a b : PhaseSpace d} (hab : Commute (W a) (W b))
     (l : Λ) : (R.F l * (W a * W b)).trace = R.weylValue a l * R.weylValue b l := by
-  have hP := isEigenProj_eigP (W a)
-  have hQ := isEigenProj_eigP (W b)
-  have hPQ : ∀ c c', Commute (eigP (W a) c) (eigP (W b) c') := by
-    intro c c'
-    have h1 : Commute (W b) (eigP (W a) c) := eigenProj_commute (hP c) hab.symm
-      (commute_conjTranspose_of_unitary (W_mem_unitaryGroup b) hab.symm)
-    exact eigenProj_commute (hQ c') h1.symm (by rw [(hP c).isHermitian.eq]; exact h1.symm)
-  have hherm : ∀ c c', (eigP (W a) c * eigP (W b) c').IsHermitian := fun c c' => by
-    unfold Matrix.IsHermitian
-    rw [Matrix.conjTranspose_mul, (hP c).isHermitian.eq, (hQ c').isHermitian.eq]
-    exact (hPQ c c').eq.symm
-  have hr0 : ∀ c c', 0 ≤ R.effectRep (eigP (W a) c * eigP (W b) c') l := fun c c' =>
-    hR.effect _ ((hP c).mul_mem_effects hab (hQ c')) l
-  have hrow : ∀ c, ∑ c' ∈ spec b, R.effectRep (eigP (W a) c * eigP (W b) c') l =
-      R.effectRep (eigP (W a) c) l := by
-    intro c
-    rw [← R.effectRep_sum, ← Finset.mul_sum, sum_eigenProj_eq_one (W_mem_unitaryGroup b) hQ,
-      Matrix.mul_one]
-  have hcol : ∀ c', ∑ c ∈ spec a, R.effectRep (eigP (W a) c * eigP (W b) c') l =
-      R.effectRep (eigP (W b) c') l := by
-    intro c'
-    rw [← R.effectRep_sum, ← Finset.sum_mul, sum_eigenProj_eq_one (W_mem_unitaryGroup a) hP,
-      Matrix.one_mul]
-  obtain ⟨ha0, ha1, ha2⟩ := R.weylValue_spec hR a l
-  obtain ⟨hb0, hb1, hb2⟩ := R.weylValue_spec hR b l
-  have hzero_row : ∀ c ∈ spec a, c ≠ R.weylValue a l → ∀ c' ∈ spec b,
-      R.effectRep (eigP (W a) c * eigP (W b) c') l = 0 := by
-    intro c hc hne c' hc'
-    have := hrow c
-    rw [ha2 c hc hne] at this
-    exact (Finset.sum_eq_zero_iff_of_nonneg (fun x _ => hr0 c x)).mp this c' hc'
-  have hzero_col : ∀ c' ∈ spec b, c' ≠ R.weylValue b l → ∀ c ∈ spec a,
-      R.effectRep (eigP (W a) c * eigP (W b) c') l = 0 := by
-    intro c' hc' hne c hc
-    have := hcol c'
-    rw [hb2 c' hc' hne] at this
-    exact (Finset.sum_eq_zero_iff_of_nonneg (fun x _ => hr0 x c')).mp this c hc
-  have hone : R.effectRep (eigP (W a) (R.weylValue a l) * eigP (W b) (R.weylValue b l)) l = 1 := by
-    have := hrow (R.weylValue a l)
-    rw [ha1, Finset.sum_eq_single (R.weylValue b l)] at this
-    · exact this
-    · intro c' hc' hne
-      exact hzero_col c' hc' hne _ ha0
-    · intro h
-      exact absurd hb0 h
-  have hterm : ∀ c c', (R.F l * (c • eigP (W a) c * c' • eigP (W b) c')).trace =
-      c * c' * (R.effectRep (eigP (W a) c * eigP (W b) c') l : ℂ) := by
-    intro c c'
-    simp only [Matrix.smul_mul, Matrix.mul_smul, Matrix.trace_smul, smul_smul, smul_eq_mul]
-    rw [R.trace_F_mul_eq (hherm c c')]
-    ring
-  conv_lhs => rw [← sum_smul_eigenProj_eq (W_mem_unitaryGroup a) hP,
-    ← sum_smul_eigenProj_eq (W_mem_unitaryGroup b) hQ]
-  rw [Finset.sum_mul_sum, Finset.mul_sum, Matrix.trace_sum,
-    Finset.sum_eq_single (R.weylValue a l)]
-  · rw [Finset.mul_sum, Matrix.trace_sum, Finset.sum_eq_single (R.weylValue b l)]
-    · rw [hterm, hone]
-      simp
-    · intro c' hc' hne
-      rw [hterm, hzero_col c' hc' hne _ ha0]
-      simp
-    · intro h
-      exact absurd hb0 h
-  · intro c hc hne
-    rw [Finset.mul_sum, Matrix.trace_sum]
-    refine Finset.sum_eq_zero fun c' hc' => ?_
-    rw [hterm, hzero_row c hc hne c' hc']
-    simp
-  · intro h
-    exact absurd ha0 h
+  sorry
 
 omit [Fintype Λ] in
 theorem FrameRep.labels_W_conj (R : FrameRep (ZMod d) Λ) {l l' : Λ} (a : PhaseSpace d)

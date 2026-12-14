@@ -615,13 +615,13 @@ generated, under sequential composition, parallel composition and convex mixture
 
 * the preparations of pure `n`-qudit stabilizer states (`0 → n`),
 * the `n`-qudit Clifford unitary superoperators (`n → n`),
-* the effects of the joint measurements of sets of pairwise commuting `n`-qudit Weyl operators:
-  the projectors onto their joint eigenspaces (`n → 0`), and
-* the deterministic effect (`n → 0`), which is the joint measurement of the empty set.
+* the effects of the measurements of the `n`-qudit Weyl operators: the spectral projectors of
+  each single `n`-qudit Weyl operator (`n → 0`), and
+* the deterministic effect (`n → 0`).
 
-As in the single-qudit case, measurements are destructive and no state-update rule is assumed.
-(Measuring some of the qudits of a register and keeping the others is the parallel composite of
-a measurement and an identity.) -/
+As in the single-qudit case this is the paper's wording read literally: measurements are
+destructive measurements of single Weyl operators, and no state-update rule or joint
+measurement is assumed. Both are derived in `Stab.Luders`. -/
 inductive IsMultiStabilizerProc : ∀ {m n : ℕ}, Proc (Reg d) m n → Prop
   | prep {n : ℕ} {ρ : Matrix (Reg d n) (Reg d n) ℂ}
       (hρ : IsPureStabilizerState (multiW : (Fin n → PhaseSpace d) → _) ρ) :
@@ -629,11 +629,8 @@ inductive IsMultiStabilizerProc : ∀ {m n : ℕ}, Proc (Reg d) m n → Prop
   | clifford {n : ℕ} {U : Matrix (Reg d n) (Reg d n) ℂ}
       (hU : IsClifford (multiW : (Fin n → PhaseSpace d) → _) U) :
       IsMultiStabilizerProc (m := n) (n := n) (superop U)
-  | measure {n : ℕ} {S : Set (Fin n → PhaseSpace d)} {c : (Fin n → PhaseSpace d) → ℂ}
-      {P : Matrix (Reg d n) (Reg d n) ℂ}
-      (hS : ∀ a ∈ S, ∀ b ∈ S, Commute (multiW a) (multiW b))
-      (hP : IsJointEigenProj (multiW : (Fin n → PhaseSpace d) → _) S c P) :
-      IsMultiStabilizerProc (m := n) (n := 0) (meas P)
+  | measure {n : ℕ} {a : Fin n → PhaseSpace d} {c : ℂ} {P : Matrix (Reg d n) (Reg d n) ℂ}
+      (hP : IsEigenProj (multiW a) c P) : IsMultiStabilizerProc (m := n) (n := 0) (meas P)
   | discard (n : ℕ) : IsMultiStabilizerProc (m := n) (n := 0) discard
   | id (n : ℕ) : IsMultiStabilizerProc (m := n) (n := n) LinearMap.id
   | comp {l m n : ℕ} {g : Proc (Reg d) m n} {f : Proc (Reg d) l m}
@@ -753,21 +750,11 @@ theorem isMultiStabilizerProc_transport {s t : Sys} {f : Proc (Sys.space (ZMod d
     rw [transport_superop]
     exact .clifford (isClifford_submatrix (e1 d) (fun v => v 0) (fun a _ => a) (fun _ => rfl)
       hW hU)
-  | measure hS hP =>
-    rename_i S c P
+  | @measure a c P hP =>
     rw [transport_meas]
-    have hJ : IsJointEigenProj (multiW : (Fin 1 → PhaseSpace d) → _)
-        ((fun v : Fin 1 → PhaseSpace d => v 0) ⁻¹' S) (c ∘ fun v => v 0)
-        (P.submatrix (e1 d) (e1 d)) :=
-      isJointEigenProj_submatrix (W := (W : PhaseSpace d → QuditOp d))
-        (W' := (multiW : (Fin 1 → PhaseSpace d) → _)) (e1 d)
-        (fun v : Fin 1 → PhaseSpace d => v 0) (fun a => ⟨fun _ => a, rfl⟩) hW hP
-    have hC : ∀ a ∈ (fun v : Fin 1 → PhaseSpace d => v 0) ⁻¹' S,
-        ∀ b ∈ (fun v : Fin 1 → PhaseSpace d => v 0) ⁻¹' S, Commute (multiW a) (multiW b) := by
-      intro a ha b hb
-      rw [hW, hW]
-      exact commute_submatrix (e1 d) (hS _ ha _ hb)
-    exact .measure hC hJ
+    refine .measure (a := fun _ => a) (c := c) ?_
+    rw [hW]
+    exact isEigenProj_submatrix (e1 d) hP
   | discard =>
     rw [transport_meas, submatrix_one_equiv]
     exact .discard 1
@@ -879,7 +866,7 @@ theorem isMultiStabilizerProc_isHermitian {m n : ℕ} {f : Proc (Reg d) m n}
     intro M hM
     exact isHermitian_trace_smul hM (isHermitian_vecMulVec_star ψ)
   | clifford hU => exact fun M hM => isHermitian_mul_mul_conjTranspose _ hM
-  | measure hS hP =>
+  | measure hP =>
     intro M hM
     simp only [meas_apply]
     exact isHermitian_trace_mul_smul hP.isHermitian hM isHermitian_one
@@ -927,7 +914,7 @@ theorem zero_mem_multi (m n : ℕ) : IsMultiStabilizerProc d (0 : Proc (Reg d) m
   have h1 := prep_piTensor_mem n (fun _ => Matrix.single (0 : ZMod d) 0 (1 : ℂ))
     (fun _ => single_mem_states)
   have h2 : IsMultiStabilizerProc d (meas (0 : Matrix (Reg d m) (Reg d m) ℂ) : Proc (Reg d) m 0) :=
-    .measure (by rintro _ rfl _ rfl; exact Commute.refl _) (isEigenProj_zero m).isJointEigenProj
+    .measure (isEigenProj_zero m)
   have h3 := IsMultiStabilizerProc.comp h1 h2
   convert h3 using 1
   ext1 M

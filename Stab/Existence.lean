@@ -943,9 +943,10 @@ theorem stabProc_inCone (hd : Odd d) {s t : Sys} {f : Proc (Sys.space (ZMod d)) 
     rw [trace_one_punit, one_smul]
     exact (gross1 hd).prep_inCone hd hρ
   | clifford hU => exact (gross1 hd).clifford_inCone hd hU l
-  | measure hS hP =>
+  | measure hP =>
     show InCone (fun _ : PUnit => (1 : Matrix PUnit PUnit ℂ)) ((_ * phasePoint l).trace • 1)
-    obtain ⟨r, hr, h⟩ := (gross1 hd).jointMeas_trace hd hS hP l
+    obtain ⟨r, hr, h⟩ := (gross1 hd).jointMeas_trace hd
+      (by rintro _ rfl _ rfl; exact Commute.refl _) hP.isJointEigenProj l
     change (_ * phasePoint l).trace = (r : ℂ) at h
     rw [h]
     exact (InCone.mem PUnit.unit).smul hr
@@ -1194,9 +1195,10 @@ theorem multi_inCone (hd : Odd d) {m n : ℕ} {f : Proc (Reg d) m n}
     rw [trace_multiA hd, one_smul]
     exact (grossN n hd).prep_inCone hd hρ
   | @clifford n U hU => exact (grossN n hd).clifford_inCone hd hU l
-  | @measure n S c P hS hP =>
+  | @measure n a c P hP =>
     show InCone (multiA 0) ((P * multiA n l).trace • 1)
-    obtain ⟨r, hr, h⟩ := (grossN n hd).jointMeas_trace hd hS hP l
+    obtain ⟨r, hr, h⟩ := (grossN n hd).jointMeas_trace hd
+      (by rintro _ rfl _ rfl; exact Commute.refl _) hP.isJointEigenProj l
     change (P * multiA n l).trace = (r : ℂ) at h
     rw [h, ← multiA_zero (fun i => i.elim0)]
     exact (InCone.mem _).smul hr
