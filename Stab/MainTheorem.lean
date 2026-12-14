@@ -1,4 +1,5 @@
 import Stab.Gross
+import Stab.QuasiModel
 
 /-!
 # The main theorem (single-particle case)
@@ -6,10 +7,18 @@ import Stab.Gross
 This file states Theorem 1 of the paper for the stabilizer subtheory of a single qudit of
 dimension `d`, and the intermediate steps of its proof in Appendix C.
 
+In terms of frame representations (the form in which Appendix C proves it):
+
 * `Stab.gross_isNonneg` and `Stab.eq_gross_of_isNonneg`: Theorem 1(a). In odd dimension Gross's
-  representation is a nonnegative (and diagram-preserving) quasiprobability representation of
-  the stabilizer subtheory, and it is the only one, up to relabelling the sample space.
+  representation is a nonnegative frame representation of the stabilizer subtheory, and it is
+  the only one, up to relabelling the sample space.
 * `Stab.not_isNonneg_of_even`: Theorem 1(b). In even dimension there is none.
+
+In terms of diagram-preserving quasiprobability representations (`Stab.QuasiModel`), obtained
+from the above via the structure theorem `Stab.QuasiModel.existsUnique_frameRep`:
+
+* `Stab.QuasiModel.exists_gross`, `Stab.QuasiModel.eq_gross_of_isNonneg`: Theorem 1(a).
+* `Stab.QuasiModel.not_isNonneg_of_even`: Theorem 1(b).
 
 The multi-particle case is in `Stab.MultiParticle`.
 -/
@@ -18,9 +27,13 @@ open Matrix
 
 namespace Stab
 
-variable {d : ℕ} [NeZero d] {Λ : Type*} [Fintype Λ] [DecidableEq Λ]
+variable {d : ℕ} [NeZero d]
 
-/-! ## Statement of the main theorem -/
+section FrameLevel
+
+variable {Λ : Type*} [Fintype Λ] [DecidableEq Λ]
+
+/-! ## The main theorem, for frame representations -/
 
 /-- **Theorem 1(a), existence.** In odd dimension, Gross's representation is a nonnegative
 quasiprobability representation of the stabilizer subtheory. (This direction is due to Gross;
@@ -177,5 +190,50 @@ theorem FrameRep.F_eq_phasePoint (hd : Odd d) (R : FrameRep (ZMod d) Λ)
     (hR : R.IsNonneg (quditStabilizer d)) {e : Λ ≃ PhaseSpace d} (he : R.IsLabelling e)
     (l : Λ) : R.F l = phasePoint (e l) := by
   sorry
+
+end FrameLevel
+
+/-! ## The main theorem, for diagram-preserving quasiprobability representations
+
+Combining the frame-level statements with the structure theorem gives Theorem 1 as stated in the
+paper: about nonnegative, diagram-preserving quasiprobability representations of the stabilizer
+subtheory, with no assumption on the sample space or on the form of the representation. -/
+
+section Abstract
+
+variable {Λ : Sys → Type*} [∀ s, Fintype (Λ s)] [∀ s, DecidableEq (Λ s)]
+
+/-- **Theorem 1(a), existence.** In odd dimension, Gross's representation is a nonnegative and
+diagram-preserving quasiprobability representation of the stabilizer subtheory, on the sample
+space `ℤ_d × ℤ_d`. -/
+theorem QuasiModel.exists_gross (hd : Odd d) :
+    ∃ ξ : QuasiModel (quditStabilizerTheory d) (Sys.space (PhaseSpace d)), ξ.IsNonneg ∧
+      ∃ R : ∀ s, FrameRep (Sys.space (ZMod d) s) (Sys.space (PhaseSpace d) s),
+        ξ.IsFrameRep R ∧ ∀ a : PhaseSpace d, (R .S).F a = phasePoint a := by
+  sorry
+
+/-- **Theorem 1(a), uniqueness.** In odd dimension, every nonnegative and diagram-preserving
+quasiprobability representation `ξ` of the stabilizer subtheory is Gross's representation: `ξ`
+is a frame representation, and there is a relabelling `e` of its sample space by phase space
+points under which its frame consists of Gross's phase point operators. -/
+theorem QuasiModel.eq_gross_of_isNonneg (hd : Odd d)
+    (ξ : QuasiModel (quditStabilizerTheory d) Λ) (hξ : ξ.IsNonneg) :
+    ∃ R : ∀ s, FrameRep (Sys.space (ZMod d) s) (Λ s), ξ.IsFrameRep R ∧
+      ∃ e : Λ .S ≃ PhaseSpace d, ∀ l, (R .S).F l = phasePoint (e l) := by
+  obtain ⟨R, hR, -⟩ :=
+    ξ.existsUnique_frameRep quditStabilizerTheory_isGPT quditStabilizerTheory_isFullDimensional
+  exact ⟨R, hR, Stab.eq_gross_of_isNonneg hd (R .S) (hξ.frameRep quditStabilizerTheory_isGPT hR .S)⟩
+
+/-- **Theorem 1(b).** In even dimension, there is no nonnegative and diagram-preserving
+quasiprobability representation of the stabilizer subtheory: the stabilizer subtheory is
+contextual. -/
+theorem QuasiModel.not_isNonneg_of_even (hd : Even d)
+    (ξ : QuasiModel (quditStabilizerTheory d) Λ) : ¬ ξ.IsNonneg := by
+  intro hξ
+  obtain ⟨R, hR, -⟩ :=
+    ξ.existsUnique_frameRep quditStabilizerTheory_isGPT quditStabilizerTheory_isFullDimensional
+  exact Stab.not_isNonneg_of_even hd (R .S) (hξ.frameRep quditStabilizerTheory_isGPT hR .S)
+
+end Abstract
 
 end Stab

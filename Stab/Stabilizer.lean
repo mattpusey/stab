@@ -1,4 +1,5 @@
 import Stab.Weyl
+import Stab.ProcessTheory
 
 /-!
 # The stabilizer subtheory
@@ -11,23 +12,23 @@ The paper defines the stabilizer subtheory of a single qudit as
 > iii) Clifford unitary superoperators on the associated Hilbert space, as well as convex
 > mixtures of such processes.
 
-and the multi-qudit stabilizer subtheory by the same recipe applied to the multi-qudit Weyl
-operators. We therefore formalise the recipe once, for an arbitrary family
-`W : V → Matrix H H ℂ` of "Weyl operators" on the Hilbert space `ℂ ^ H`, and instantiate it with
-the single-qudit Weyl operators here and with the multi-qudit ones in `Stab.MultiParticle`.
+We formalise this recipe for an arbitrary family `W : V → Matrix H H ℂ` of "Weyl operators" on
+the Hilbert space `ℂ ^ H`, as a process theory `Stab.stabilizerTheory W` with two systems, the
+trivial system `Sys.I` and the system `Sys.S` itself (see `Stab.ProcessTheory`). It is
+instantiated with the single-qudit Weyl operators here; the multi-qudit stabilizer subtheory,
+which also has parallel composition, is in `Stab.MultiParticle`.
 
-A subtheory of quantum theory on a single system is recorded as three sets (`Stab.Subtheory`):
-its states (processes from the trivial system), its effects (processes to the trivial system)
-and its transformations (processes from the system to itself).
+Modelling choices:
 
-Modelling choices (see also the README):
-
-* Projective measurements are included as *instruments*: the Lüders update
-  `ρ ↦ P ρ P`, for `P` a spectral projector of a Weyl operator, is a transformation of the
-  subtheory. This is what makes "sequential composition" of measurements meaningful, and is
-  what provides the joint measurement of commuting Weyl operators used in Appendix C.
+* Projective measurements are included as *instruments*: the Lüders update `ρ ↦ P ρ P`, for `P`
+  a spectral projector of a Weyl operator, is a process of the subtheory. This is what makes
+  "sequential composition" of measurements meaningful, and is what provides the joint
+  measurement of commuting Weyl operators used in Appendix C.
+* The deterministic effect (discarding) is a process. Hence the effects of the subtheory are
+  exactly the maps "apply a transformation, then discard", and "measure, then prepare" is a
+  transformation.
 * Accordingly states and transformations may be subnormalised (they may include the probability
-  of an outcome), and effects are exactly the maps "apply a transformation, then discard".
+  of an outcome).
 -/
 
 open Matrix
@@ -36,43 +37,7 @@ namespace Stab
 
 section Generic
 
-variable {H : Type*} [Fintype H]
-
-/-- The superoperator `ρ ↦ K ρ K†` with Kraus operator `K`. For a unitary `U` this is the
-unitary superoperator `𝒰(·) = U (·) U†` of the paper. -/
-def superop (K : Matrix H H ℂ) : Matrix H H ℂ →ₗ[ℂ] Matrix H H ℂ where
-  toFun ρ := K * ρ * Kᴴ
-  map_add' ρ σ := by simp [Matrix.mul_add, Matrix.add_mul]
-  map_smul' c ρ := by simp
-
-@[simp] theorem superop_apply (K ρ : Matrix H H ℂ) : superop K ρ = K * ρ * Kᴴ := rfl
-
-theorem superop_mul (K L : Matrix H H ℂ) : superop (K * L) = superop K ∘ₗ superop L := by
-  ext ρ : 1
-  simp [Matrix.mul_assoc]
-
-variable [DecidableEq H]
-
-@[simp] theorem superop_one : superop (1 : Matrix H H ℂ) = LinearMap.id := by
-  ext ρ : 1
-  simp
-
-variable (H) in
-/-- A subtheory of quantum theory on the system with Hilbert space `ℂ ^ H`: a set of states, a
-set of effects and a set of transformations. -/
-structure Subtheory where
-  /-- The (possibly subnormalised) states, as density operators. -/
-  states : Set (Matrix H H ℂ)
-  /-- The effects, as POVM elements. -/
-  effects : Set (Matrix H H ℂ)
-  /-- The transformations, as (completely positive) linear maps on operators. -/
-  transformations : Set (Matrix H H ℂ →ₗ[ℂ] Matrix H H ℂ)
-
-/-- The subtheory obtained by adding one more state `ρ` to the subtheory `T`. -/
-def Subtheory.adjoinState (T : Subtheory H) (ρ : Matrix H H ℂ) : Subtheory H where
-  states := insert ρ T.states
-  effects := T.effects
-  transformations := T.transformations
+variable {H : Type*} [Fintype H] [DecidableEq H]
 
 /-- `IsEigenProj M c P` says that `P` is the orthogonal projector onto the eigenspace of `M`
 with eigenvalue `c`. (If `c` is not an eigenvalue of `M` this forces `P = 0`.) For normal `M`
@@ -98,39 +63,46 @@ def IsPureStabilizerState (ρ : Matrix H H ℂ) : Prop :=
     star ψ ⬝ᵥ ψ = 1 ∧ ρ = vecMulVec ψ (star ψ) ∧
     ∀ φ : H → ℂ, (∀ a ∈ S, W a *ᵥ φ = c a • φ) ↔ ∃ z : ℂ, φ = z • ψ
 
-/-- The transformations of the stabilizer subtheory: generated under sequential composition and
-convex mixture by the Clifford unitary superoperators and the Lüders updates `ρ ↦ P ρ P`
-associated to the spectral projectors `P` of the Weyl operators. -/
-inductive IsStabilizerOp : (Matrix H H ℂ →ₗ[ℂ] Matrix H H ℂ) → Prop
-  | clifford {U : Matrix H H ℂ} (hU : IsClifford W U) : IsStabilizerOp (superop U)
+/-- The processes of the stabilizer subtheory of a single system, between the trivial system
+`Sys.I` and the system `Sys.S`. They are generated, under sequential composition and convex
+mixture, by
+
+* the preparations of pure stabilizer states (`I → S`),
+* the Clifford unitary superoperators (`S → S`),
+* the Lüders updates `ρ ↦ P ρ P` for the spectral projectors `P` of the Weyl operators
+  (`S → S`), and
+* the deterministic effect (`S → I`). -/
+inductive IsStabilizerProc : ∀ {s t : Sys}, Proc (Sys.space H) s t → Prop
+  | prep {ρ : Matrix H H ℂ} (hρ : IsPureStabilizerState W ρ) :
+      IsStabilizerProc (s := .I) (t := .S) (prep ρ)
+  | clifford {U : Matrix H H ℂ} (hU : IsClifford W U) :
+      IsStabilizerProc (s := .S) (t := .S) (superop U)
   | measure {a : V} {c : ℂ} {P : Matrix H H ℂ} (hP : IsEigenProj (W a) c P) :
-      IsStabilizerOp (superop P)
-  | comp {Φ Ψ : Matrix H H ℂ →ₗ[ℂ] Matrix H H ℂ} (hΦ : IsStabilizerOp Φ)
-      (hΨ : IsStabilizerOp Ψ) : IsStabilizerOp (Φ ∘ₗ Ψ)
-  | mix {Φ Ψ : Matrix H H ℂ →ₗ[ℂ] Matrix H H ℂ} {t : ℝ} (ht₀ : 0 ≤ t) (ht₁ : t ≤ 1)
-      (hΦ : IsStabilizerOp Φ) (hΨ : IsStabilizerOp Ψ) : IsStabilizerOp (t • Φ + (1 - t) • Ψ)
+      IsStabilizerProc (s := .S) (t := .S) (superop P)
+  | discard : IsStabilizerProc (s := .S) (t := .I) discard
+  | id (s : Sys) : IsStabilizerProc (s := s) (t := s) LinearMap.id
+  | comp {s t u : Sys} {g : Proc (Sys.space H) t u} {f : Proc (Sys.space H) s t}
+      (hg : IsStabilizerProc g) (hf : IsStabilizerProc f) : IsStabilizerProc (g ∘ₗ f)
+  | mix {s t : Sys} {f g : Proc (Sys.space H) s t} {p : ℝ} (hp₀ : 0 ≤ p) (hp₁ : p ≤ 1)
+      (hf : IsStabilizerProc f) (hg : IsStabilizerProc g) :
+      IsStabilizerProc (p • f + (1 - p) • g)
 
-/-- The (possibly subnormalised) states of the stabilizer subtheory: generated from the pure
-stabilizer states by stabilizer transformations and convex mixture. -/
-inductive IsStabilizerState : Matrix H H ℂ → Prop
-  | pure {ρ : Matrix H H ℂ} (hρ : IsPureStabilizerState W ρ) : IsStabilizerState ρ
-  | apply {Φ : Matrix H H ℂ →ₗ[ℂ] Matrix H H ℂ} {ρ : Matrix H H ℂ} (hΦ : IsStabilizerOp W Φ)
-      (hρ : IsStabilizerState ρ) : IsStabilizerState (Φ ρ)
-  | mix {ρ σ : Matrix H H ℂ} {t : ℝ} (ht₀ : 0 ≤ t) (ht₁ : t ≤ 1) (hρ : IsStabilizerState ρ)
-      (hσ : IsStabilizerState σ) : IsStabilizerState (t • ρ + (1 - t) • σ)
+/-- The stabilizer subtheory generated by the family of Weyl operators `W`, as a process
+theory. -/
+def stabilizerTheory : ProcessTheory (Sys.space H) where
+  I := .I
+  procs _ _ := {f | IsStabilizerProc W f}
 
-/-- The effects of the stabilizer subtheory: `E` is a stabilizer effect if `ρ ↦ tr (E ρ)` is
-"apply a stabilizer transformation `Φ`, then discard", i.e. `E = Φ†(1)`. This includes the unit
-effect, the spectral projectors of every Weyl operator, and the products of spectral projectors
-of commuting Weyl operators (joint measurements). -/
-def IsStabilizerEffect (E : Matrix H H ℂ) : Prop :=
-  ∃ Φ : Matrix H H ℂ →ₗ[ℂ] Matrix H H ℂ, IsStabilizerOp W Φ ∧ ∀ ρ, (E * ρ).trace = (Φ ρ).trace
+/-- The states, effects and transformations of the stabilizer subtheory generated by the family
+of Weyl operators `W`.
 
-/-- The stabilizer subtheory generated by the family of Weyl operators `W`. -/
-def stabilizerSubtheory : Subtheory H where
-  states := {ρ | IsStabilizerState W ρ}
-  effects := {E | IsStabilizerEffect W E}
-  transformations := {Φ | IsStabilizerOp W Φ}
+* The states are generated from the pure stabilizer states by transformations and mixtures.
+* The effects are the `E` such that `ρ ↦ tr (E ρ)` is "apply a transformation, then discard".
+  They include the unit effect, the spectral projectors of every Weyl operator, and the products
+  of spectral projectors of commuting Weyl operators (joint measurements).
+* The transformations are generated by Clifford unitaries, Lüders updates and
+  "measure an effect, then prepare a state". -/
+def stabilizerSubtheory : Subtheory H := (stabilizerTheory W).subtheory .S
 
 /-! ### Basic facts (for an arbitrary family `W`) -/
 
@@ -160,16 +132,43 @@ theorem IsClifford.mul {U U' : Matrix H H ℂ} (hU : IsClifford W U) (hU' : IsCl
     IsClifford W (U * U') := by
   sorry
 
-theorem IsStabilizerOp.id : IsStabilizerOp W LinearMap.id := by
+/-- A process of the stabilizer subtheory from the trivial system is a state of it. -/
+theorem prep_mem_stabilizerTheory_iff {ρ : Matrix H H ℂ} :
+    IsStabilizerProc W (s := .I) (t := .S) (prep ρ) ↔ ρ ∈ (stabilizerSubtheory W).states :=
+  Iff.rfl
+
+/-- Pure stabilizer states are states of the stabilizer subtheory. -/
+theorem IsPureStabilizerState.mem_states {ρ : Matrix H H ℂ} (hρ : IsPureStabilizerState W ρ) :
+    ρ ∈ (stabilizerSubtheory W).states :=
+  IsStabilizerProc.prep hρ
+
+/-- Clifford unitaries are transformations of the stabilizer subtheory. -/
+theorem IsClifford.mem_transformations {U : Matrix H H ℂ} (hU : IsClifford W U) :
+    superop U ∈ (stabilizerSubtheory W).transformations :=
+  IsStabilizerProc.clifford hU
+
+/-- "Measure the effect `E`, then prepare the state `ρ`" is the map `M ↦ tr (E M) • ρ`. -/
+theorem prep_comp_meas_apply (ρ E M : Matrix H H ℂ) :
+    ((prep ρ : Proc (Sys.space H) .I .S) ∘ₗ (meas E : Proc (Sys.space H) .S .I)) M =
+      (E * M).trace • ρ := by
   sorry
+
+/-- "Measure a stabilizer effect, then prepare a stabilizer state" is a transformation of the
+stabilizer subtheory. -/
+theorem prep_comp_meas_mem_transformations {ρ E : Matrix H H ℂ}
+    (hρ : ρ ∈ (stabilizerSubtheory W).states) (hE : E ∈ (stabilizerSubtheory W).effects) :
+    (prep ρ : Proc (Sys.space H) .I .S) ∘ₗ (meas E : Proc (Sys.space H) .S .I) ∈
+      (stabilizerSubtheory W).transformations :=
+  IsStabilizerProc.comp hρ hE
 
 /-- The unit effect belongs to the stabilizer subtheory. -/
-theorem isStabilizerEffect_one : IsStabilizerEffect W (1 : Matrix H H ℂ) := by
-  sorry
+theorem one_mem_effects_stabilizerSubtheory :
+    (1 : Matrix H H ℂ) ∈ (stabilizerSubtheory W).effects :=
+  IsStabilizerProc.discard
 
 /-- The spectral projectors of the Weyl operators are effects of the stabilizer subtheory. -/
-theorem IsEigenProj.isStabilizerEffect {a : V} {c : ℂ} {P : Matrix H H ℂ}
-    (hP : IsEigenProj (W a) c P) : IsStabilizerEffect W P := by
+theorem IsEigenProj.mem_effects {a : V} {c : ℂ} {P : Matrix H H ℂ}
+    (hP : IsEigenProj (W a) c P) : P ∈ (stabilizerSubtheory W).effects := by
   sorry
 
 end Generic
@@ -181,7 +180,13 @@ section Qudit
 variable {d : ℕ} [NeZero d]
 
 variable (d) in
-/-- The stabilizer subtheory of a single qudit of dimension `d`. -/
+/-- The stabilizer subtheory of a single qudit of dimension `d`, as a process theory. -/
+noncomputable abbrev quditStabilizerTheory : ProcessTheory (Sys.space (ZMod d)) :=
+  stabilizerTheory (W : PhaseSpace d → QuditOp d)
+
+variable (d) in
+/-- The states, effects and transformations of the stabilizer subtheory of a single qudit of
+dimension `d`. -/
 noncomputable abbrev quditStabilizer : Subtheory (ZMod d) :=
   stabilizerSubtheory (W : PhaseSpace d → QuditOp d)
 
@@ -218,9 +223,26 @@ theorem IsEigenProj.isPureStabilizerState {a : PhaseSpace d} {c : ℂ} {P : Qudi
 
 /-- Joint measurability of commuting Weyl operators: the product of spectral projectors of two
 commuting Weyl operators is an effect of the stabilizer subtheory. -/
-theorem IsEigenProj.isStabilizerEffect_mul {a b : PhaseSpace d} {c c' : ℂ} {P Q : QuditOp d}
+theorem IsEigenProj.mul_mem_effects {a b : PhaseSpace d} {c c' : ℂ} {P Q : QuditOp d}
     (hab : Commute (W a) (W b)) (hP : IsEigenProj (W a) c P) (hQ : IsEigenProj (W b) c' Q) :
-    IsStabilizerEffect (W : PhaseSpace d → QuditOp d) (P * Q) := by
+    P * Q ∈ (quditStabilizer d).effects := by
+  sorry
+
+/-- The effects of the stabilizer subtheory are exactly "transformation, then discard". -/
+theorem mem_effects_quditStabilizer_iff {E : QuditOp d} :
+    E ∈ (quditStabilizer d).effects ↔
+      ∃ Φ ∈ (quditStabilizer d).transformations, ∀ ρ, (E * ρ).trace = (Φ ρ).trace := by
+  sorry
+
+/-- The single-qudit stabilizer subtheory satisfies the standing assumptions on the operational
+theory (it is closed under composition and mixtures, contains the zero processes and the
+deterministic effect, and its processes are Hermiticity-preserving). -/
+theorem quditStabilizerTheory_isGPT : (quditStabilizerTheory d).IsGPT := by
+  sorry
+
+/-- The single-qudit stabilizer subtheory is full-dimensional: its states span the Hermitian
+operators (since the Weyl operators span, so do their eigenstates), and so do its effects. -/
+theorem quditStabilizerTheory_isFullDimensional : (quditStabilizerTheory d).IsFullDimensional := by
   sorry
 
 end Qudit

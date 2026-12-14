@@ -1,6 +1,8 @@
+import Stab.ProcessTheory
 import Stab.Weyl
 import Stab.Stabilizer
 import Stab.FrameRep
+import Stab.QuasiModel
 import Stab.Gross
 import Stab.MainTheorem
 import Stab.MultiParticle

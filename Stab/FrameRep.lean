@@ -6,13 +6,10 @@ import Stab.Stabilizer
 This file formalises the section "Quasiprobability representations" of the paper together with
 Appendix B ("Useful preliminaries").
 
-## What is a "diagram-preserving quasiprobability representation" here?
+## Frame representations and diagram-preserving quasiprobability representations
 
-The paper does not work with the abstract definition of a diagram-preserving quasiprobability
-representation. Instead it imports the structure theorem of Schmid, Selby, Pusey and Spekkens
-(arXiv:2005.07161, Corollary VI.2 and Proposition VI.6), by which every diagram-preserving
-quasiprobability representation of a full-dimensional subtheory of quantum theory is a *minimal
-frame representation*:
+By the structure theorem of Schmid, Selby, Pusey and Spekkens (arXiv:2005.07161), every diagram-preserving quasiprobability representation
+of a full-dimensional subtheory of quantum theory is a *minimal frame representation*:
 
 * each system carries a basis `F : Λ → Herm` of the real vector space of Hermitian operators
   with `tr (F λ) = 1` (Eq. (2)), together with its dual basis `D`, characterised by
@@ -21,10 +18,11 @@ frame representation*:
   `ξ_ρ(λ) = tr (D λ * ρ)` and an effect by `ξ_E(λ) = tr (F λ * E)` (Eq. (5));
 * a composite system carries the tensor product frame (see `Stab.MultiParticle`).
 
-Like the proofs in the paper, this formalisation *starts* from that description:
-`Stab.FrameRep` is a minimal frame representation, and "nonnegative and diagram-preserving
-quasiprobability representation of a subtheory `T`" is rendered as a `FrameRep` `R` with
-`R.IsNonneg T`. The structure theorem itself is not formalised.
+This file defines minimal frame representations (`Stab.FrameRep`) and what it means for one to
+be nonnegative on a subtheory (`Stab.FrameRep.IsNonneg`). The abstract notion of a
+diagram-preserving quasiprobability representation, and the structure theorem relating it to
+frame representations, are in `Stab.QuasiModel`. As in the paper, the proof of the main theorem
+(Appendix C, `Stab.MainTheorem`) works with frame representations.
 -/
 
 open Matrix
@@ -78,8 +76,8 @@ variable (H Λ) in
 sample space `Λ`: a basis `F` of the real vector space of Hermitian operators, normalised to
 unit trace (Eq. (2)), together with its dual basis `D` (Eq. (3)).
 
-By the structure theorem of arXiv:2005.07161 these are exactly the diagram-preserving
-quasiprobability representations (see the module docstring).
+By the structure theorem (`Stab.QuasiModel.existsUnique_frameRep`) these are exactly the
+diagram-preserving quasiprobability representations.
 
 Linear independence of `F` is not a field because it follows from the existence of the dual
 family (`FrameRep.linearIndependent_F`). The dual `D` is uniquely determined by `F`
@@ -97,9 +95,10 @@ structure FrameRep extends Frame H Λ where
 namespace FrameRep
 
 /-- A frame representation `R` is *nonnegative* on the subtheory `T`: every state, effect and
-transformation of `T` is represented by nonnegative numbers. Together with the structure
-theorem this is the paper's "nonnegative and diagram-preserving quasiprobability
-representation" of `T`, equivalently a (generalised) noncontextual ontological model of `T`. -/
+transformation of `T` is represented by nonnegative numbers. Via the structure theorem
+(`Stab.QuasiModel.IsNonneg.frameRep`) this is the paper's "nonnegative and diagram-preserving
+quasiprobability representation" of `T`, equivalently a (generalised) noncontextual ontological
+model of `T`. -/
 abbrev IsNonneg (R : FrameRep H Λ) (T : Subtheory H) : Prop := R.toFrame.IsNonneg T
 
 /-! ### Basic structure of frame representations -/
@@ -128,7 +127,7 @@ theorem sum_D (R : FrameRep H Λ) [DecidableEq H] : ∑ l, R.D l = 1 := by
   sorry
 
 /-- The sample space of a minimal frame representation of a `d`-dimensional system has exactly
-`d ^ 2` elements (the "ontic states"; cf. Corollary VI.2 of arXiv:2005.07161). -/
+`d ^ 2` elements (the "ontic states"). -/
 theorem card_eq (R : FrameRep H Λ) : Fintype.card Λ = Fintype.card H ^ 2 := by
   sorry
 
