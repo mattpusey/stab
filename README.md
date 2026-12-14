@@ -12,8 +12,18 @@ together with the representation (structure) theorem it relies on, from
 > *A structure theorem for generalized-noncontextual ontological models*,
 > [arXiv:2005.07161](https://arxiv.org/abs/2005.07161).
 
-**Status: definitions and statements only.** All definitions are complete; almost every theorem
-is stated with `sorry` in place of its proof.
+**Status.** Everything except the existence direction of Theorem 1(a) is proved, with no
+`sorry` and no axioms beyond Lean's standard three (`propext`, `Classical.choice`, `Quot.sound`):
+
+* Theorem 1(a), uniqueness, and Theorem 1(b), single- and multi-particle, both for frame
+  representations and for abstract diagram-preserving quasiprobability representations;
+* the representation (structure) theorem of arXiv:2005.07161, its dimension corollary, its
+  converse, and its extension to parallel composition;
+* Lemmas 1–3 and Theorem 2 (in the form described below).
+
+What remains is `Stab/Existence.lean`: that Gross's representation is nonnegative on the whole
+stabilizer subtheory. This is Gross's 2006 result, which the paper cites rather than proves; see
+that file for its current state.
 
 ## Building
 
@@ -30,35 +40,38 @@ Lean `v4.36.0`, Mathlib `v4.36.0` (see `lean-toolchain`, `lakefile.toml`).
 | --- | --- | --- |
 | `Stab/Weyl.lean` | App. A | `ω`, `X`, `Z`, Weyl operators `W (p, q) = Z ^ p X ^ q`, Hadamard gate; Eqs. (A1)–(A3), (A6), (A8), (C10), (C14), (C18) |
 | `Stab/ProcessTheory.lean` | arXiv:2005.07161 | subtheories of quantum theory as process theories: `ProcessTheory`, `IsGPT`, `IsFullDimensional`; states and effects as processes from / to the trivial system |
-| `Stab/Stabilizer.lean` | App. A | Clifford unitaries, pure stabilizer states, the stabilizer process theory `quditStabilizerTheory d` and its states / effects / transformations `quditStabilizer d`; Eqs. (A4), (A5), (A7) |
-| `Stab/FrameRep.lean` | main text, App. B | `FrameRep` (minimal frame representation), `ξ_ρ`, `ξ_E`, `ξ_ℰ`, `IsNonneg`; Eqs. (2)–(6); Lemmas 1, 2, 3 |
+| `Stab/Stabilizer.lean` | App. A | Clifford unitaries, pure stabilizer states, spectral projectors, the stabilizer process theory `quditStabilizerTheory d` and its states / effects / transformations `quditStabilizer d`; Eqs. (A4), (A5), (A7) |
+| `Stab/FrameRep.lean` | main text, App. B | `FrameRep` (minimal frame representation), `ξ_ρ`, `ξ_E`, `ξ_ℰ`, `IsNonneg`; Eqs. (2)–(6); Lemmas 1, 2 |
+| `Stab/OutcomeDeterminism.lean` | App. B | Lemma 3 |
 | `Stab/QuasiModel.lean` | arXiv:2005.07161 | `QuasiModel` (diagram-preserving quasiprobability representation), the **structure theorem**, its dimension corollary and its converse |
 | `Stab/Gross.lean` | main text | Gross's phase point operators `phasePoint`; Eqs. (7), (8) |
-| `Stab/MainTheorem.lean` | Thm 1, App. C | single-particle main theorem (for frame representations and for quasiprobability representations) and the steps of its proof, Eqs. (C6)–(C22) |
-| `Stab/MultiParticle.lean` | Thm 1, App. C.4 | registers of qudits, parallel composition, `multiStabilizerTheory d`, `RegisterModel`, the structure theorem with parallel composition, multi-particle main theorem |
+| `Stab/ValueAssignment.lean` | App. C | the constraints (C13), (C15), (C19) on the Weyl outcomes and the case analysis on `d`, Eqs. (C16)–(C22) |
+| `Stab/MainTheorem.lean` | Thm 1, App. C | single-particle main theorem (for frame representations and for quasiprobability representations) and the steps of its proof, Eqs. (C6)–(C15) |
+| `Stab/Tensor.lean` | | tensor products of operators and frames, registers of qudits, parallel composition of processes |
+| `Stab/MultiParticle.lean` | Thm 1, App. C.4 | `multiStabilizerTheory d`, `RegisterModel`, the structure theorem with parallel composition, multi-particle main theorem |
+| `Stab/Existence.lean` | Thm 1(a) | Gross's representation is nonnegative on the stabilizer subtheory |
 | `Stab/Computation.lean` | Thm 2 | negativity in Gross's representation implies contextuality |
 
 Main statements:
 
-* Theorem 1(a): `Stab.QuasiModel.exists_gross`, `Stab.QuasiModel.eq_gross_of_isNonneg`
-  (multi-particle: `Stab.RegisterModel.exists_gross`, `Stab.RegisterModel.eq_gross_of_isNonneg`)
+* Theorem 1(a), uniqueness: `Stab.QuasiModel.eq_gross_of_isNonneg`
+  (multi-particle: `Stab.RegisterModel.eq_gross_of_isNonneg`)
+* Theorem 1(a), existence: `Stab.QuasiModel.exists_gross`
+  (multi-particle: `Stab.RegisterModel.exists_gross`)
 * Theorem 1(b): `Stab.QuasiModel.not_isNonneg_of_even`
   (multi-particle: `Stab.RegisterModel.not_isNonneg_of_even`)
 * The representation (structure) theorem of arXiv:2005.07161:
   `Stab.QuasiModel.existsUnique_frameRep`, with parallel composition
   `Stab.RegisterModel.existsUnique_frameRep`; dimension corollary `Stab.QuasiModel.card_eq`;
   converse `Stab.QuasiModel.exists_of_frameRep`
-* Theorem 1 for frame representations (what Appendix C proves): `Stab.gross_isNonneg`,
-  `Stab.eq_gross_of_isNonneg`, `Stab.not_isNonneg_of_even`, and `Stab.multi_*`
+* Theorem 1 for frame representations (what Appendix C proves): `Stab.eq_gross_of_isNonneg`,
+  `Stab.not_isNonneg_of_even`, `Stab.gross_isNonneg`, and `Stab.multi_*`
 * Theorem 2: `Stab.not_isNonneg_adjoinState_of_gross_neg`,
   `Stab.multi_not_isNonneg_adjoinState_of_gross_neg`
 * Lemma 1: `Stab.FrameRep.ext_F`, `Stab.FrameRep.exists_of_basis`, `Stab.FrameRep.existsUnique_dual`
 * Lemma 2: `Stab.FrameRep.transRep_superop_eq_perm`
 * Lemma 3: `Stab.FrameRep.effectRep_eigenProj_eq_zero_or_one`, `Stab.FrameRep.existsUnique_outcome`,
   `Stab.FrameRep.stateRep_eigenProj_pos_iff`
-
-The quasiprobability-level versions of Theorem 1(a) (uniqueness) and 1(b) are *proved* from the
-structure theorem and the frame-level versions, so the remaining `sorry`s sit below them.
 
 ## Modelling choices
 
