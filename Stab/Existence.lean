@@ -23,9 +23,18 @@ setting `Existence.GrossSys` that axiomatises the Weyl calculus used, instantiat
   phase space points whose Weyl operators stabilise the state (`GrossSys.prep_inCone`);
 * Clifford unitaries: `U W^G_b U† = χ(b) W^G_{S b}` with `S` additive and `χ` a character, so
   the Gross matrix of `U` is a character sum (`GrossSys.clifford_inCone`);
-* Lüders updates: a spectral projector of `W_a` is `0` or `(1/d) ∑_k ω(s k) W^G_{k a}`, and
-  `tr (A_m P A_l P)` is again a product of character sums (`GrossSys.measure_inCone`);
+* joint measurements of commuting Weyl operators: a spectral projector of `W_a` is `0` or
+  `(1/d) ∑_k ω(s k) W^G_{k a}`, and `tr (A_m P A_l P)` is again a product of character sums, so
+  conjugation `X ↦ P X P` by a spectral projector preserves the cone (`GrossSys.measure_inCone`,
+  `GrossSys.conj_inCone`). The joint eigenprojector of a commuting set is a product of such
+  spectral projectors, so conjugation by it preserves the cone too
+  (`GrossSys.jointConj_inCone`); since every element of the cone has nonnegative trace,
+  `tr (P A_l) = tr (P A_l P) ≥ 0` (`GrossSys.jointMeas_trace`);
 * discarding: `tr A_a = 1`.
+
+The Lüders state-update rule `ρ ↦ P ρ P` is not part of the stabilizer subtheory as formalised
+(measurements are destructive), but the argument above shows that Gross's representation
+represents it nonnegatively as well (`gross_luders_nonneg`).
 -/
 
 open Matrix
@@ -934,7 +943,12 @@ theorem stabProc_inCone (hd : Odd d) {s t : Sys} {f : Proc (Sys.space (ZMod d)) 
     rw [trace_one_punit, one_smul]
     exact (gross1 hd).prep_inCone hd hρ
   | clifford hU => exact (gross1 hd).clifford_inCone hd hU l
-  | measure hS hP => sorry
+  | measure hS hP =>
+    show InCone (fun _ : PUnit => (1 : Matrix PUnit PUnit ℂ)) ((_ * phasePoint l).trace • 1)
+    obtain ⟨r, hr, h⟩ := (gross1 hd).jointMeas_trace hd hS hP l
+    change (_ * phasePoint l).trace = (r : ℂ) at h
+    rw [h]
+    exact (InCone.mem PUnit.unit).smul hr
   | discard =>
     show InCone (fun _ : PUnit => (1 : Matrix PUnit PUnit ℂ)) ((1 * phasePoint l).trace • 1)
     rw [Matrix.one_mul, trace_phasePoint hd, one_smul]
@@ -1180,7 +1194,12 @@ theorem multi_inCone (hd : Odd d) {m n : ℕ} {f : Proc (Reg d) m n}
     rw [trace_multiA hd, one_smul]
     exact (grossN n hd).prep_inCone hd hρ
   | @clifford n U hU => exact (grossN n hd).clifford_inCone hd hU l
-  | @measure n S c P hS hP => sorry
+  | @measure n S c P hS hP =>
+    show InCone (multiA 0) ((P * multiA n l).trace • 1)
+    obtain ⟨r, hr, h⟩ := (grossN n hd).jointMeas_trace hd hS hP l
+    change (P * multiA n l).trace = (r : ℂ) at h
+    rw [h, ← multiA_zero (fun i => i.elim0)]
+    exact (InCone.mem _).smul hr
   | discard n =>
     show InCone (multiA 0) ((1 * multiA n l).trace • 1)
     rw [Matrix.one_mul, trace_multiA hd, one_smul, ← multiA_zero (fun i => i.elim0)]
@@ -1283,6 +1302,21 @@ theorem gross_isNonneg (hd : Odd d) :
   · have key := Existence.stabProc_inCone hd hΦ l
     have := Existence.grossRepSys_nonneg hd R hD .S key l'
     simpa [Frame.transRep, Existence.grossRepSys, Existence.grossFrame, hF] using this
+
+/-- Although the Lüders state-update rule is not part of the stabilizer subtheory as formalised,
+Gross's representation also represents it nonnegatively: for every spectral projector `P` of a
+Weyl operator, the update `ρ ↦ P ρ P` has a nonnegative Gross representation. -/
+theorem gross_luders_nonneg (hd : Odd d) :
+    ∃ R : FrameRep (ZMod d) (PhaseSpace d), (∀ a, R.F a = phasePoint a) ∧
+      ∀ {a : PhaseSpace d} {c : ℂ} {P : QuditOp d}, IsEigenProj (W a) c P →
+        ∀ l' l, 0 ≤ R.transRep (superop P) l' l := by
+  obtain ⟨R, hF, hD⟩ := exists_grossRep hd
+  refine ⟨R, hF, fun {a c P} hP l' l => ?_⟩
+  have key : Existence.InCone (Existence.grossFrame .S)
+      (superop P (Existence.grossFrame (d := d) .S l)) :=
+    (Existence.gross1 hd).measure_inCone hd hP l
+  have := Existence.grossRepSys_nonneg hd R hD .S key l'
+  simpa [Frame.transRep, Existence.grossRepSys, Existence.grossFrame, hF] using this
 
 /-- **Theorem 1(a), existence.** In odd dimension, Gross's representation is a nonnegative and
 diagram-preserving quasiprobability representation of the stabilizer subtheory, on the sample
