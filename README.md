@@ -81,7 +81,8 @@ They are the things to check first.
    matrices have nonnegative entries. `ξ` is a function of the linear map, so it is
    context-independent by construction (it is a representation of the GPT, not of the
    unquotiented operational theory); the equivalence with noncontextual ontological models of
-   the operational theory (arXiv:2005.07161, Sec. III) is not formalised.
+   the operational theory (arXiv:2005.07161, "Three equivalent notions of classicality") is not
+   formalised.
 4. **Parallel composition is preserved strictly** (`RegisterModel`): the sample space of `n`
    qudits is `Λ ^ n` and `ξ (f ⊗ g) = ξ f ⊗ ξ g`.
 5. **The structure theorem is stated for subtheories of quantum theory**, not for abstract
