@@ -299,12 +299,99 @@ theorem FrameRep.effectRep_sum (R : FrameRep (ZMod d) Λ) {ι : Type*} (s : Fins
     R.effectRep (∑ i ∈ s, f i) l = ∑ i ∈ s, R.effectRep (f i) l := by
   simp only [Frame.effectRep, Finset.mul_sum, Matrix.trace_sum, Complex.re_sum]
 
-/-- The joint measurement of two commuting Weyl operators: the value of their product is the
-product of their values (the core of Eq. (C19)). -/
+/-- The Born rule for a measurement effect `E` on a state `ρ`, with the identity
+transformation: `∑ λ, ξ_E(λ) μ_ρ(λ) = tr (E ρ)`. -/
+theorem FrameRep.sum_effectRep_mul_stateRep (R : FrameRep (ZMod d) Λ) {E ρ : QuditOp d}
+    (hE : E.IsHermitian) (hρ : ρ.IsHermitian) :
+    ∑ l, R.effectRep E l * R.stateRep ρ l = (E * ρ).trace.re := by
+  have h := R.born_rule (Φ := LinearMap.id) hρ hE (fun M hM => hM)
+  rw [LinearMap.id_apply] at h
+  rw [h]
+  refine Finset.sum_congr rfl fun l' _ => ?_
+  have : ∀ l, R.transRep LinearMap.id l' l = if l = l' then 1 else 0 := by
+    intro l
+    simp only [Frame.transRep, LinearMap.id_apply, R.trace_D_mul_F]
+    split_ifs <;> simp
+  simp [this]
+
+/-- Certainty on the support of a state: if `μ_ρ ≥ 0`, the spectral projector `P` of a Weyl
+operator fixes `ρ` (`P ρ = ρ`, i.e. the outcome of `P` is certain on `ρ`), and the ontic state
+`λ` is in the support of `μ_ρ`, then `ξ_P(λ) = 1`. -/
+theorem FrameRep.effectRep_eq_one_of_mul_eq (R : FrameRep (ZMod d) Λ)
+    (hR : R.IsNonneg (quditStabilizer d)) {x : PhaseSpace d} {e : ℂ} {P ρ : QuditOp d}
+    (hP : IsEigenProj (W x) e P) (hρ : ρ.IsHermitian) (hρ0 : ∀ l, 0 ≤ R.stateRep ρ l)
+    (hPρ : P * ρ = ρ) {l : Λ} (hl : 0 < R.stateRep ρ l) : R.effectRep P l = 1 := by
+  have h := R.sum_effectRep_mul_stateRep hP.isHermitian hρ
+  rw [hPρ, ← R.sum_stateRep ρ] at h
+  have h0 : ∑ l, (1 - R.effectRep P l) * R.stateRep ρ l = 0 := by
+    simp only [sub_mul, one_mul, Finset.sum_sub_distrib, h, sub_self]
+  have hnn : ∀ l ∈ Finset.univ, 0 ≤ (1 - R.effectRep P l) * R.stateRep ρ l := fun l _ =>
+    mul_nonneg (sub_nonneg.2 (OutcomeDet.effectRep_le_one R hR hP l)) (hρ0 l)
+  have := (Finset.sum_eq_zero_iff_of_nonneg hnn).1 h0 l (Finset.mem_univ _)
+  rcases mul_eq_zero.1 this with h1 | h1
+  · linarith
+  · linarith
+
+/-- A spectral projector of `M` for the eigenvalue `e` fixes every `ρ` with `M ρ = e ρ`. -/
+theorem IsEigenProj.mul_eq_of_mul_eq_smul {M P ρ : QuditOp d} {e : ℂ}
+    (hP : IsEigenProj M e P) (h : M * ρ = e • ρ) : P * ρ = ρ := by
+  apply Matrix.toLin'.injective
+  refine LinearMap.ext fun ψ => ?_
+  simp only [Matrix.toLin'_apply]
+  rw [← Matrix.mulVec_mulVec]
+  apply (hP.mulVec_eq_iff _).mpr
+  rw [Matrix.mulVec_mulVec, h, Matrix.smul_mulVec]
+
+/-- If the state `ρ` (with `μ_ρ ≥ 0`) is an eigenstate of `W x` with eigenvalue `e`, then
+every ontic state in the support of `μ_ρ` assigns the value `e` to `W x`. -/
+theorem FrameRep.weylValue_eq_of_mul_eq_smul (R : FrameRep (ZMod d) Λ)
+    (hR : R.IsNonneg (quditStabilizer d)) {x : PhaseSpace d} {e : ℂ} {ρ : QuditOp d}
+    (hρ : ρ.IsHermitian) (hρ0 : ∀ l, 0 ≤ R.stateRep ρ l) (h : W x * ρ = e • ρ) {l : Λ}
+    (hl : 0 < R.stateRep ρ l) : R.weylValue x l = e :=
+  (R.existsUnique_outcome hR x l).unique
+    (fun _ hP => by rw [eq_eigP hP]; exact (R.weylValue_spec hR x l).2.1)
+    (fun _ hP => R.effectRep_eq_one_of_mul_eq hR hP hρ hρ0 (hP.mul_eq_of_mul_eq_smul h) hl)
+
+/-- The value of the product of two commuting Weyl operators is the product of their values
+(the core of Eq. (C19)). The argument uses only joint eigenstates, which are states of the
+subtheory: some joint eigenstate `ρ` of `W a` and `W b` (eigenvalues `c`, `c'`) has `λ` in the
+support of `μ_ρ` (as the joint eigenbasis sums to `1` and `tr D_λ > 0`). Since `ρ` is also an
+eigenstate of `W (a + b) ∝ W a W b`, the ontic state `λ` assigns to `W a`, `W b` and
+`W (a + b)` the corresponding eigenvalues on `ρ` (certainty on the support of a state). -/
 theorem FrameRep.trace_F_mul_W_mul_W (R : FrameRep (ZMod d) Λ)
     (hR : R.IsNonneg (quditStabilizer d)) {a b : PhaseSpace d} (hab : Commute (W a) (W b))
     (l : Λ) : (R.F l * (W a * W b)).trace = R.weylValue a l * R.weylValue b l := by
-  sorry
+  obtain ⟨s, hs, hsum⟩ := exists_joint_eigenbasis hab
+  have hpos := OutcomeDet.trace_D_pos R hR l
+  have hsum' : ∑ ρ ∈ s, R.stateRep ρ l = (R.D l).trace.re := by
+    rw [← OutcomeDet.stateRep_sum R s (fun ρ => ρ), hsum]
+    simp [Frame.stateRep]
+  obtain ⟨ρ, hρs, hl⟩ : ∃ ρ ∈ s, 0 < R.stateRep ρ l := by
+    by_contra h
+    push Not at h
+    rw [← hsum'] at hpos
+    exact absurd (Finset.sum_nonpos h) (not_le.2 hpos)
+  obtain ⟨hpure, ⟨c, hc⟩, ⟨c', hc'⟩⟩ := hs ρ hρs
+  have hρ0 : ∀ l, 0 ≤ R.stateRep ρ l := hR.state _ hpure.mem_states
+  have hρh : ρ.IsHermitian := by
+    obtain ⟨ψ, -, -, -, rfl, -⟩ := hpure
+    unfold Matrix.IsHermitian
+    rw [Matrix.conjTranspose_vecMulVec, star_star]
+  have ha := R.weylValue_eq_of_mul_eq_smul hR hρh hρ0 hc hl
+  have hb := R.weylValue_eq_of_mul_eq_smul hR hρh hρ0 hc' hl
+  obtain ⟨p, q⟩ := a
+  obtain ⟨p', q'⟩ := b
+  have hω := ω_ne_zero (d := d) (-(p' * q))
+  have hab' : W (p + p', q + q') * ρ = ((ω (-(p' * q)))⁻¹ * c * c') • ρ := by
+    have h1 : W (p, q) * W (p', q') * ρ = (c * c') • ρ := by
+      rw [Matrix.mul_assoc, hc', Matrix.mul_smul, hc, smul_smul, mul_comm]
+    rw [W_mul_W, Matrix.smul_mul] at h1
+    rw [mul_assoc, ← smul_smul, ← h1, smul_smul, inv_mul_cancel₀ hω, one_smul]
+  have he := R.weylValue_eq_of_mul_eq_smul hR hρh hρ0 hab' hl
+  rw [W_mul_W, Matrix.mul_smul, Matrix.trace_smul, smul_eq_mul]
+  change ω (-(p' * q)) * R.weylValue (p + p', q + q') l = _
+  rw [he, ha, hb]
+  field_simp
 
 omit [Fintype Λ] in
 theorem FrameRep.labels_W_conj (R : FrameRep (ZMod d) Λ) {l l' : Λ} (a : PhaseSpace d)
@@ -469,7 +556,7 @@ theorem FrameRep.isWeylValueAssignment (R : FrameRep (ZMod d) Λ)
     rw [Matrix.mul_smul, Matrix.trace_smul, smul_eq_mul, ← AddChar.map_neg_eq_inv, mul_comm]
     congr 2
     ring
-  · -- Joint measurements of commuting Weyl operators, Eq. (C19)
+  · -- Commuting Weyl operators, via their joint eigenstates, Eq. (C19)
     have hab : Commute (W (p, q)) (W (p', q')) := (W_commute_iff p q p' q').mpr hc
     have h1 := R.trace_F_mul_W_mul_W hR hab (e.symm 0)
     rw [W_mul_W, Matrix.mul_smul, Matrix.trace_smul, smul_eq_mul] at h1
