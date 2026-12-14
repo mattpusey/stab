@@ -874,6 +874,7 @@ theorem quditStabilizerTheory_isGPT : (quditStabilizerTheory d).IsGPT := by
       · show (_ • _)ᴴ = _
         rw [conjTranspose_smul, star_trivial, (ihg M hM).eq]
 
+omit [NeZero d] in
 /-- If `p'` and `q'` are coprime, then `k • (p', q') ≠ 0` in `ℤ_d × ℤ_d` for `0 < k < d`. -/
 theorem smul_coprime_ne_zero {p' q' : ℕ} (hcop : Nat.Coprime p' q') {k : ℕ} (hk0 : 0 < k)
     (hkd : k < d) : ¬ ((k : ZMod d) * p' = 0 ∧ (k : ZMod d) * q' = 0) := by
@@ -1001,18 +1002,124 @@ theorem exists_commute_nondegenerate (a : PhaseSpace d) :
     linear_combination (((q.val / Nat.gcd p.val q.val : ℕ) : ZMod d)) * e1 -
       (((p.val / Nat.gcd p.val q.val : ℕ) : ZMod d)) * e2
 
+omit [NeZero d] in
+/-- A Hermitian idempotent `P` commuting with a rank-one projector `Q` satisfies `P Q = 0` or
+`P Q = Q`. -/
+theorem mul_eq_zero_or_eq_of_trace_eq_one {H : Type*} [Fintype H] {P Q : Matrix H H ℂ}
+    (hPH : P.IsHermitian) (hPP : P * P = P) (hQH : Q.IsHermitian) (hQQ : Q * Q = Q)
+    (hQtr : Q.trace = 1) (hc : Commute P Q) : P * Q = 0 ∨ P * Q = Q := by
+  obtain ⟨ψ, -, -, hQeq⟩ := exists_eq_vecMulVec_of_trace_eq_one hQH hQQ hQtr
+  have hQ0 : Q ≠ 0 := by rintro rfl; simp at hQtr
+  have h1 : P * Q = (star ψ ⬝ᵥ (P *ᵥ ψ)) • Q := by
+    calc P * Q = Q * (P * Q) := by
+          rw [← Matrix.mul_assoc, ← hc.eq, Matrix.mul_assoc, hQQ]
+      _ = (star ψ ⬝ᵥ (P *ᵥ ψ)) • Q := by
+          rw [hQeq, mul_vecMulVec, vecMulVec_mul_vecMulVec, vecMulVec_smul]
+  set z := star ψ ⬝ᵥ (P *ᵥ ψ)
+  have h2 := (isHermitian_idem_mul hPH hPP hQH hQQ hc).2.1
+  rw [h1, Matrix.smul_mul, Matrix.mul_smul, hQQ, smul_smul] at h2
+  have h3 : (z * z - z) • Q = 0 := by rw [sub_smul, h2, sub_self]
+  have h4 : z * (z - 1) = 0 := by
+    rw [mul_sub, mul_one]; exact (smul_eq_zero.1 h3).resolve_right hQ0
+  rcases mul_eq_zero.1 h4 with h | h
+  · left; rw [h1, h, zero_smul]
+  · right; rw [h1, sub_eq_zero.1 h, one_smul]
+
 /-- Every spectral projector of a Weyl operator, of any rank, is a sum of pure stabilizer states
 (namely of eigenstates of a nondegenerate Weyl operator commuting with it). -/
 theorem IsEigenProj.eq_sum_isPureStabilizerState {a : PhaseSpace d} {c : ℂ} {P : QuditOp d}
     (hP : IsEigenProj (W a) c P) :
     ∃ s : Finset (QuditOp d),
       (∀ ρ ∈ s, IsPureStabilizerState (W : PhaseSpace d → QuditOp d) ρ) ∧ P = ∑ ρ ∈ s, ρ := by
-  sorry
+  classical
+  obtain ⟨a', hcomm, hnd⟩ := exists_commute_nondegenerate a
+  let Q : ℂ → QuditOp d := fun c' => (existsUnique_isEigenProj (W a') c').exists.choose
+  have hQ : ∀ c', IsEigenProj (W a') c' (Q c') := fun c' =>
+    (existsUnique_isEigenProj (W a') c').exists.choose_spec
+  set R := (W a').charpoly.roots.toFinset with hR
+  have hsum : ∑ c' ∈ R, Q c' = 1 := sum_eigenProj_eq_one (W_mem_unitaryGroup a') hQ
+  have hWP : Commute (W a') P := hP.commute_of_commute hcomm.symm
+    (commute_conjTranspose_of_unitary (W_mem_unitaryGroup a') hcomm.symm)
+  have hPQ : ∀ c', Commute P (Q c') := fun c' => (hQ c').commute_of_commute hWP.symm
+    (by rw [hP.isHermitian.eq]; exact hWP.symm)
+  have hdich : ∀ c', P * Q c' ≠ 0 → Q c' ≠ 0 ∧ P * Q c' = Q c' := by
+    intro c' hne
+    have hQ0 : Q c' ≠ 0 := by rintro h; rw [h, Matrix.mul_zero] at hne; exact hne rfl
+    refine ⟨hQ0, ?_⟩
+    rcases hnd c' _ (hQ c') with h | h
+    · exact absurd h hQ0
+    · exact (mul_eq_zero_or_eq_of_trace_eq_one hP.isHermitian hP.mul_self (hQ c').isHermitian
+        (hQ c').mul_self h (hPQ c')).resolve_left hne
+  set R' := R.filter (fun c' => P * Q c' ≠ 0) with hR'
+  refine ⟨R'.image Q, ?_, ?_⟩
+  · intro ρ hρ
+    obtain ⟨c', hc', rfl⟩ := Finset.mem_image.1 hρ
+    have h0 := (hdich c' (Finset.mem_filter.1 hc').2).1
+    exact (hQ c').isPureStabilizerState ((hnd c' _ (hQ c')).resolve_left h0)
+  · rw [Finset.sum_image]
+    · calc P = P * ∑ c' ∈ R, Q c' := by rw [hsum, Matrix.mul_one]
+        _ = ∑ c' ∈ R, P * Q c' := Finset.mul_sum _ _ _
+        _ = ∑ c' ∈ R', P * Q c' := (Finset.sum_filter_ne_zero _).symm
+        _ = ∑ c' ∈ R', Q c' := Finset.sum_congr rfl fun c' hc' =>
+          (hdich c' (Finset.mem_filter.1 hc').2).2
+    · intro x hx y hy hxy
+      by_contra hne
+      have h0 := (hdich x (Finset.mem_filter.1 hx).2).1
+      apply h0
+      calc Q x = Q x * Q x := (hQ x).mul_self.symm
+        _ = Q x * Q y := by rw [← hxy]
+        _ = 0 := (hQ x).mul_eq_zero_of_ne (W_mem_unitaryGroup a') (hQ y) hne
 
 /-- The single-qudit stabilizer subtheory is full-dimensional: its states span the Hermitian
 operators (since the Weyl operators span, so do their eigenstates), and so do its effects. -/
 theorem quditStabilizerTheory_isFullDimensional : (quditStabilizerTheory d).IsFullDimensional := by
-  sorry
+  classical
+  let P : PhaseSpace d → ℂ → QuditOp d := fun a c =>
+    (existsUnique_isEigenProj (W a) c).exists.choose
+  have hP : ∀ a c, IsEigenProj (W a) c (P a c) := fun a c =>
+    (existsUnique_isEigenProj (W a) c).exists.choose_spec
+  have key : ∀ T : Set (QuditOp d), (∀ a c, P a c ∈ Submodule.span ℝ T) →
+      ∀ M : QuditOp d, M.IsHermitian → M ∈ Submodule.span ℝ T := by
+    intro T hT M hM
+    refine mem_span_real_of_isHermitian_eq_sum (fun a => (W a).charpoly.roots.toFinset) P
+      (fun a c => (d : ℂ)⁻¹ * (M * W a).trace * star c) (fun a c => (hP a c).isHermitian) hT hM ?_
+    conv_lhs => rw [eq_sum_trace_mul_W M]
+    rw [Finset.smul_sum]
+    refine Finset.sum_congr rfl fun a _ => ?_
+    have hWa : (W a)ᴴ = ∑ c ∈ (W a).charpoly.roots.toFinset, star c • P a c := by
+      conv_lhs => rw [← sum_smul_eigenProj_eq (W_mem_unitaryGroup a) (hP a)]
+      rw [conjTranspose_sum]
+      exact Finset.sum_congr rfl fun c _ => by rw [conjTranspose_smul, (hP a c).conjTranspose_eq]
+    rw [hWa, Finset.smul_sum, Finset.smul_sum]
+    refine Finset.sum_congr rfl fun c _ => ?_
+    rw [smul_smul, smul_smul, mul_assoc]
+  have hI : ∀ M : Matrix (Sys.space (ZMod d) .I) (Sys.space (ZMod d) .I) ℂ, M.IsHermitian →
+      M = (M PUnit.unit PUnit.unit).re • (1 : Matrix (Sys.space (ZMod d) .I)
+        (Sys.space (ZMod d) .I) ℂ) := by
+    intro M hM
+    ext i j
+    cases i; cases j
+    simp only [Matrix.smul_apply, Matrix.one_apply_eq]
+    rw [RCLike.real_smul_eq_coe_smul (K := ℂ), smul_eq_mul, mul_one]
+    exact (hM.coe_re_apply_self _).symm
+  refine ⟨fun s M hM => ?_, fun s M hM => ?_⟩
+  · cases s
+    · rw [hI M hM]
+      refine Submodule.smul_mem _ _ (Submodule.subset_span ?_)
+      show IsStabilizerProc _ (prep 1 : Proc (Sys.space (ZMod d)) .I .I)
+      rw [prep_one_I_eq_id]
+      exact .id _
+    · refine key _ (fun a c => ?_) M hM
+      obtain ⟨s, hs, hPs⟩ := (hP a c).eq_sum_isPureStabilizerState
+      rw [hPs]
+      exact Submodule.sum_mem _ fun ρ hρ => Submodule.subset_span (hs ρ hρ).mem_states
+  · cases s
+    · rw [hI M hM]
+      refine Submodule.smul_mem _ _ (Submodule.subset_span ?_)
+      show IsStabilizerProc _ (meas 1 : Proc (Sys.space (ZMod d)) .I .I)
+      have := IsStabilizerProc.id (W := (W : PhaseSpace d → QuditOp d)) .I
+      rwa [← discard_I_eq_id] at this
+    · exact key _ (fun a c => Submodule.subset_span (hP a c).mem_effects) M hM
 
 end Qudit
 
