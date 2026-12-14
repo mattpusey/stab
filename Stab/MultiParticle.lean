@@ -1,4 +1,5 @@
 import Stab.MainTheorem
+import Stab.Tensor
 
 /-!
 # The main theorem (multi-particle case)
@@ -26,79 +27,11 @@ open Matrix
 
 namespace Stab
 
-section Tensor
-
-variable {ι : Type*} [Fintype ι] {H Λ : ι → Type*}
-
-/-- The tensor (Kronecker) product `⨂ i, M i` of a finite family of operators, acting on the
-tensor product Hilbert space `ℂ ^ (∀ i, H i)`. -/
-def piTensor (M : ∀ i, Matrix (H i) (H i) ℂ) : Matrix (∀ i, H i) (∀ i, H i) ℂ :=
-  Matrix.of fun x y => ∏ i, M i (x i) (y i)
-
-/-- The product frame on a composite system: `F_λ = ⨂ i, F_{λ i}` and `D_λ = ⨂ i, D_{λ i}`. -/
-def Frame.pi (𝓕 : ∀ i, Frame (H i) (Λ i)) : Frame (∀ i, H i) (∀ i, Λ i) where
-  F l := piTensor fun i => (𝓕 i).F (l i)
-  D l := piTensor fun i => (𝓕 i).D (l i)
-
-theorem piTensor_conjTranspose (M : ∀ i, Matrix (H i) (H i) ℂ) :
-    (piTensor M)ᴴ = piTensor fun i => (M i)ᴴ := by
-  sorry
-
-variable [∀ i, Fintype (H i)]
-
-theorem piTensor_mul [DecidableEq ι] (M N : ∀ i, Matrix (H i) (H i) ℂ) :
-    piTensor M * piTensor N = piTensor fun i => M i * N i := by
-  sorry
-
-theorem trace_piTensor [DecidableEq ι] (M : ∀ i, Matrix (H i) (H i) ℂ) :
-    (piTensor M).trace = ∏ i, (M i).trace := by
-  sorry
-
-theorem piTensor_one [DecidableEq ι] [∀ i, DecidableEq (H i)] :
-    piTensor (fun i => (1 : Matrix (H i) (H i) ℂ)) = 1 := by
-  sorry
-
-/-- The product of frame representations is a frame representation of the composite system. -/
-theorem FrameRep.exists_pi [DecidableEq ι] [∀ i, DecidableEq (Λ i)]
-    (R : ∀ i, FrameRep (H i) (Λ i)) :
-    ∃ R' : FrameRep (∀ i, H i) (∀ i, Λ i), R'.toFrame = Frame.pi fun i => (R i).toFrame := by
-  sorry
-
-end Tensor
-
-/-! ### Registers of qudits and parallel composition -/
+/-! ### Diagram preservation for parallel composition -/
 
 section Registers
 
-/-- The Hilbert space labels (computational basis) of a register of `n` qudits of dimension
-`d`. The empty register `Reg d 0` is the trivial system. -/
-abbrev Reg (d n : ℕ) : Type := Fin n → ZMod d
-
-/-- The tensor product `A ⊗ B` of a matrix on (labels of) registers of sizes `m`, `n` and a
-matrix on registers of sizes `m'`, `n'`, as a matrix on registers of sizes `m + m'`, `n + n'`:
-the first tensor factor acts on the first qudits. This is used both for operators on Hilbert
-space (`α = β = ZMod d`, complex entries) and for quasistochastic maps between sample spaces
-(`α = β = Λ`, real entries). -/
-def finTensor {α β R : Type*} [Mul R] {m n m' n' : ℕ} (A : Matrix (Fin n → α) (Fin m → β) R)
-    (B : Matrix (Fin n' → α) (Fin m' → β) R) : Matrix (Fin (n + n') → α) (Fin (m + m') → β) R :=
-  Matrix.of fun x y =>
-    A (fun i => x (Fin.castAdd n' i)) (fun i => y (Fin.castAdd m' i)) *
-      B (fun j => x (Fin.natAdd n j)) (fun j => y (Fin.natAdd m j))
-
 variable {d : ℕ} [NeZero d]
-
-/-- `IsTensor h f g` says that the process `h` is the parallel composite `f ⊗ g` of the
-processes `f` and `g`: it acts on product operators as `h (A ⊗ B) = f A ⊗ g B`. (Since product
-operators span, this determines `h`.) -/
-def IsTensor {m n m' n' : ℕ} (h : Proc (Reg d) (m + m') (n + n')) (f : Proc (Reg d) m n)
-    (g : Proc (Reg d) m' n') : Prop :=
-  ∀ (A : Matrix (Reg d m) (Reg d m) ℂ) (B : Matrix (Reg d m') (Reg d m') ℂ),
-    h (finTensor A B) = finTensor (f A) (g B)
-
-/-- The parallel composite of two processes exists and is unique. -/
-theorem existsUnique_isTensor {m n m' n' : ℕ} (f : Proc (Reg d) m n) (g : Proc (Reg d) m' n') :
-    ∃! h : Proc (Reg d) (m + m') (n + n'), IsTensor h f g := by
-  sorry
 
 /-- A process theory on registers of qudits is *monoidal* if its trivial system is the empty
 register and it is closed under parallel composition. -/
@@ -225,14 +158,6 @@ theorem isNonneg_of_pi_isNonneg (R : ∀ i, FrameRep (ZMod d) (Λ i))
     (R i).IsNonneg (quditStabilizer d) := by
   sorry
 
-/-- **Theorem 1(a), multi-particle, existence.** In odd dimension, the `n`-qudit Gross
-representation (the product of single-qudit Gross representations) is a nonnegative
-quasiprobability representation of the `n`-qudit stabilizer subtheory. -/
-theorem multi_gross_isNonneg (hd : Odd d) (n : ℕ) :
-    ∃ R : FrameRep (ZMod d) (PhaseSpace d), (∀ a, R.F a = phasePoint a) ∧
-      (Frame.pi fun _ : Fin n => R.toFrame).IsNonneg (multiStabilizer d n) := by
-  sorry
-
 /-- **Theorem 1(a), multi-particle, uniqueness.** In odd dimension, any nonnegative
 representation of the `n`-qudit stabilizer subtheory by a product frame is Gross's
 representation: the frame of every qudit consists of Gross's phase point operators. -/
@@ -262,14 +187,6 @@ transformations of every register. -/
 theorem RegisterModel.pi_isNonneg_of_isNonneg {ξ : RegisterModel (multiStabilizerTheory d) Λ}
     (hξ : ξ.IsNonneg) {R : FrameRep (ZMod d) Λ} (hR : ξ.IsFrameRep R) (n : ℕ) :
     (Frame.pi fun _ : Fin n => R.toFrame).IsNonneg (multiStabilizer d n) := by
-  sorry
-
-/-- **Theorem 1(a), multi-particle, existence.** In odd dimension, Gross's representation is a
-nonnegative and diagram-preserving quasiprobability representation of the multi-qudit
-stabilizer subtheory. -/
-theorem RegisterModel.exists_gross (hd : Odd d) :
-    ∃ ξ : RegisterModel (multiStabilizerTheory d) (PhaseSpace d), ξ.IsNonneg ∧
-      ∃ R : FrameRep (ZMod d) (PhaseSpace d), ξ.IsFrameRep R ∧ ∀ a, R.F a = phasePoint a := by
   sorry
 
 /-- **Theorem 1(a), multi-particle, uniqueness.** In odd dimension, every nonnegative and

@@ -1,5 +1,7 @@
 import Stab.Gross
 import Stab.QuasiModel
+import Stab.OutcomeDeterminism
+import Stab.ValueAssignment
 
 /-!
 # The main theorem (single-particle case)
@@ -9,15 +11,15 @@ dimension `d`, and the intermediate steps of its proof in Appendix C.
 
 In terms of frame representations (the form in which Appendix C proves it):
 
-* `Stab.gross_isNonneg` and `Stab.eq_gross_of_isNonneg`: Theorem 1(a). In odd dimension Gross's
-  representation is a nonnegative frame representation of the stabilizer subtheory, and it is
-  the only one, up to relabelling the sample space.
+* `Stab.eq_gross_of_isNonneg`: Theorem 1(a), uniqueness. In odd dimension, the only nonnegative
+  frame representation of the stabilizer subtheory is Gross's representation, up to relabelling
+  the sample space. (That Gross's representation *is* nonnegative is in `Stab.Existence`.)
 * `Stab.not_isNonneg_of_even`: Theorem 1(b). In even dimension there is none.
 
 In terms of diagram-preserving quasiprobability representations (`Stab.QuasiModel`), obtained
 from the above via the structure theorem `Stab.QuasiModel.existsUnique_frameRep`:
 
-* `Stab.QuasiModel.exists_gross`, `Stab.QuasiModel.eq_gross_of_isNonneg`: Theorem 1(a).
+* `Stab.QuasiModel.eq_gross_of_isNonneg`: Theorem 1(a), uniqueness.
 * `Stab.QuasiModel.not_isNonneg_of_even`: Theorem 1(b).
 
 The multi-particle case is in `Stab.MultiParticle`.
@@ -34,14 +36,6 @@ section FrameLevel
 variable {Λ : Type*} [Fintype Λ] [DecidableEq Λ]
 
 /-! ## The main theorem, for frame representations -/
-
-/-- **Theorem 1(a), existence.** In odd dimension, Gross's representation is a nonnegative
-quasiprobability representation of the stabilizer subtheory. (This direction is due to Gross;
-the paper takes it as known.) -/
-theorem gross_isNonneg (hd : Odd d) :
-    ∃ R : FrameRep (ZMod d) (PhaseSpace d),
-      (∀ a, R.F a = phasePoint a) ∧ R.IsNonneg (quditStabilizer d) := by
-  sorry
 
 /-- **Theorem 1(a), uniqueness.** In odd dimension, every nonnegative and diagram-preserving
 quasiprobability representation of the stabilizer subtheory is Gross's representation: there is
@@ -126,56 +120,12 @@ theorem FrameRep.F_eq_sum_weylValue (R : FrameRep (ZMod d) Λ) (l : Λ) :
     R.F l = (d : ℂ)⁻¹ • ∑ a : PhaseSpace d, R.weylValue a l • (W a)ᴴ :=
   eq_sum_trace_mul_W (R.F l)
 
-/-- The constraints derived in Appendix C on the values `f (p, q) = ω ^ v_{p,q}` assigned to the
-Weyl operators by the ontic state `(0, 0)`. -/
-structure IsWeylValueAssignment (f : PhaseSpace d → ℂ) : Prop where
-  /-- The values are eigenvalues of unitaries. -/
-  norm : ∀ a, ‖f a‖ = 1
-  /-- Hermiticity of `F_{0,0}`, Eq. (C13): `v_{p,q} = -v_{-p,-q} + p q`. -/
-  hermitian : ∀ p q, f (p, q) = star (f (-p, -q)) * ω (p * q)
-  /-- Invariance of `F_{0,0}` under the Hadamard gate, Eq. (C15): `v_{p,q} = v_{-q,p} + p q`. -/
-  hadamard : ∀ p q, f (p, q) = f (-q, p) * ω (p * q)
-  /-- Product rule for commuting Weyl operators, Eq. (C19): if `p q' - q p' = 0` then
-  `v_{p+p',q+q'} = v_{p,q} + v_{p',q'} + p' q`. -/
-  mul : ∀ p q p' q', p * q' - q * p' = 0 →
-    f (p + p', q + q') = f (p, q) * f (p', q') * ω (p' * q)
-
 /-- The values assigned by the ontic state `(0, 0)` of a nonnegative representation satisfy
 the constraints (C13), (C15) and (C19). -/
 theorem FrameRep.isWeylValueAssignment (R : FrameRep (ZMod d) Λ)
     (hR : R.IsNonneg (quditStabilizer d)) {e : Λ ≃ PhaseSpace d} (he : R.IsLabelling e) :
     IsWeylValueAssignment fun a => R.weylValue a (e.symm 0) := by
   sorry
-
-namespace IsWeylValueAssignment
-
-variable {f : PhaseSpace d → ℂ}
-
-/-- Eq. (C16): `v_{p,q} = v_{-p,-q}`. -/
-theorem neg (hf : IsWeylValueAssignment f) (p q : ZMod d) : f (p, q) = f (-p, -q) := by
-  sorry
-
-/-- Eq. (C17): `2 v_{p,q} = p q`. -/
-theorem sq (hf : IsWeylValueAssignment f) (p q : ZMod d) : f (p, q) ^ 2 = ω (p * q) := by
-  sorry
-
-/-- Eq. (C21): `v_{2p,2q} = 2 p q`. -/
-theorem two_mul (hf : IsWeylValueAssignment f) (p q : ZMod d) :
-    f (2 * p, 2 * q) = ω (2 * p * q) := by
-  sorry
-
-/-- **Odd `d`**, Eq. (C22): the unique solution is `v_{p,q} = 2⁻¹ p q`, which is Gross's. -/
-theorem eq_of_odd (hd : Odd d) (hf : IsWeylValueAssignment f) (hpow : ∀ a, f a ^ d = 1)
-    (p q : ZMod d) : f (p, q) = ω (2⁻¹ * p * q) := by
-  sorry
-
-/-- **Even `d`**: the constraints have no solution. (For `d = 2h` with `h` odd this follows
-from (C15) at `p = q = h`; for `d = 4r` from (C19) and (C21) with `(p, q) = (0, 2)` and
-`(p', q') = (2r, 2(r - 1))`.) -/
-theorem false_of_even (hd : Even d) (hf : IsWeylValueAssignment f) : False := by
-  sorry
-
-end IsWeylValueAssignment
 
 /-- Odd `d`: the frame operator of the ontic state `(0, 0)` is Gross's phase point operator
 `A_{0,0}`. -/
@@ -202,15 +152,6 @@ subtheory, with no assumption on the sample space or on the form of the represen
 section Abstract
 
 variable {Λ : Sys → Type*} [∀ s, Fintype (Λ s)] [∀ s, DecidableEq (Λ s)]
-
-/-- **Theorem 1(a), existence.** In odd dimension, Gross's representation is a nonnegative and
-diagram-preserving quasiprobability representation of the stabilizer subtheory, on the sample
-space `ℤ_d × ℤ_d`. -/
-theorem QuasiModel.exists_gross (hd : Odd d) :
-    ∃ ξ : QuasiModel (quditStabilizerTheory d) (Sys.space (PhaseSpace d)), ξ.IsNonneg ∧
-      ∃ R : ∀ s, FrameRep (Sys.space (ZMod d) s) (Sys.space (PhaseSpace d) s),
-        ξ.IsFrameRep R ∧ ∀ a : PhaseSpace d, (R .S).F a = phasePoint a := by
-  sorry
 
 /-- **Theorem 1(a), uniqueness.** In odd dimension, every nonnegative and diagram-preserving
 quasiprobability representation `ξ` of the stabilizer subtheory is Gross's representation: `ξ`
