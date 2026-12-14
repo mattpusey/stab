@@ -163,6 +163,44 @@ theorem W_conjTranspose_conj_W (p q p' q' : ZMod d) :
   rw [conjTranspose_conj_eq (W_mem_unitaryGroup _) (ω_ne_zero _) (W_conj_W p q p' q'),
     AddChar.map_neg_eq_inv]
 
+theorem commute_conjTranspose_of_unitary {n : Type*} [Fintype n] [DecidableEq n]
+    {U M : Matrix n n ℂ} (hU : U ∈ unitaryGroup n ℂ) (h : Commute U M) : Commute Uᴴ M := by
+  have h1 : Uᴴ * U = 1 := mem_unitaryGroup_iff'.mp hU
+  have h2 : U * Uᴴ = 1 := mem_unitaryGroup_iff.mp hU
+  show Uᴴ * M = M * Uᴴ
+  calc Uᴴ * M = Uᴴ * M * (U * Uᴴ) := by rw [h2, Matrix.mul_one]
+    _ = Uᴴ * (M * U) * Uᴴ := by simp only [Matrix.mul_assoc]
+    _ = Uᴴ * (U * M) * Uᴴ := by rw [h.eq]
+    _ = M * Uᴴ := by rw [← Matrix.mul_assoc, h1, Matrix.one_mul]
+
+theorem eigenProj_mul_self_mulVec {n : Type*} [Fintype n] {M P : Matrix n n ℂ} {c : ℂ}
+    (hP : IsEigenProj M c P) (ψ : n → ℂ) : P *ᵥ (P *ᵥ ψ) = P *ᵥ ψ := by
+  rw [Matrix.mulVec_mulVec, hP.mul_self]
+
+/-- `P N P = N P` if `N` commutes with `M` and `P` is a spectral projector of `M`. -/
+theorem eigenProj_mul_mul_self {n : Type*} [Fintype n] [DecidableEq n]
+    {M P N : Matrix n n ℂ} {c : ℂ} (hP : IsEigenProj M c P) (hN : Commute N M) :
+    P * N * P = N * P := by
+  apply Matrix.toLin'.injective
+  refine LinearMap.ext fun ψ => ?_
+  simp only [Matrix.toLin'_apply]
+  rw [← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec]
+  apply (hP.mulVec_eq_iff _).mpr
+  have hφ : M *ᵥ (P *ᵥ ψ) = c • (P *ᵥ ψ) := (hP.mulVec_eq_iff _).mp (eigenProj_mul_self_mulVec hP ψ)
+  rw [Matrix.mulVec_mulVec, ← hN.eq, ← Matrix.mulVec_mulVec, hφ, Matrix.mulVec_smul]
+
+/-- A matrix `N` such that `N` and `N†` commute with `M` commutes with the spectral projectors
+of `M`. -/
+theorem eigenProj_commute {n : Type*} [Fintype n] [DecidableEq n]
+    {M P N : Matrix n n ℂ} {c : ℂ} (hP : IsEigenProj M c P) (hN : Commute N M)
+    (hN' : Commute Nᴴ M) : Commute N P := by
+  have h1 := eigenProj_mul_mul_self hP hN
+  have h2 := congrArg Matrix.conjTranspose (eigenProj_mul_mul_self hP hN')
+  simp only [Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose, hP.isHermitian.eq,
+    ← Matrix.mul_assoc] at h2
+  show N * P = P * N
+  rw [← h1, h2]
+
 end MainHelpers
 
 open MainHelpers
@@ -254,6 +292,88 @@ theorem FrameRep.exists_conj_F (R : FrameRep (ZMod d) Λ) (hR : R.IsNonneg (qudi
   obtain ⟨σ, hσ⟩ := R.superop_F_eq_F_perm hU.1 (hR.trans _ hU.mem_transformations)
     (hR.trans _ hU'.mem_transformations)
   exact ⟨σ l, hσ l⟩
+
+omit [Fintype Λ] in
+theorem FrameRep.effectRep_sum (R : FrameRep (ZMod d) Λ) {ι : Type*} (s : Finset ι)
+    (f : ι → QuditOp d) (l : Λ) :
+    R.effectRep (∑ i ∈ s, f i) l = ∑ i ∈ s, R.effectRep (f i) l := by
+  simp only [Frame.effectRep, Finset.mul_sum, Matrix.trace_sum, Complex.re_sum]
+
+/-- The joint measurement of two commuting Weyl operators: the value of their product is the
+product of their values (the core of Eq. (C19)). -/
+theorem FrameRep.trace_F_mul_W_mul_W (R : FrameRep (ZMod d) Λ)
+    (hR : R.IsNonneg (quditStabilizer d)) {a b : PhaseSpace d} (hab : Commute (W a) (W b))
+    (l : Λ) : (R.F l * (W a * W b)).trace = R.weylValue a l * R.weylValue b l := by
+  have hP := isEigenProj_eigP (W a)
+  have hQ := isEigenProj_eigP (W b)
+  have hPQ : ∀ c c', Commute (eigP (W a) c) (eigP (W b) c') := by
+    intro c c'
+    have h1 : Commute (W b) (eigP (W a) c) := eigenProj_commute (hP c) hab.symm
+      (commute_conjTranspose_of_unitary (W_mem_unitaryGroup b) hab.symm)
+    exact eigenProj_commute (hQ c') h1.symm (by rw [(hP c).isHermitian.eq]; exact h1.symm)
+  have hherm : ∀ c c', (eigP (W a) c * eigP (W b) c').IsHermitian := fun c c' => by
+    unfold Matrix.IsHermitian
+    rw [Matrix.conjTranspose_mul, (hP c).isHermitian.eq, (hQ c').isHermitian.eq]
+    exact (hPQ c c').eq.symm
+  have hr0 : ∀ c c', 0 ≤ R.effectRep (eigP (W a) c * eigP (W b) c') l := fun c c' =>
+    hR.effect _ ((hP c).mul_mem_effects hab (hQ c')) l
+  have hrow : ∀ c, ∑ c' ∈ spec b, R.effectRep (eigP (W a) c * eigP (W b) c') l =
+      R.effectRep (eigP (W a) c) l := by
+    intro c
+    rw [← R.effectRep_sum, ← Finset.mul_sum, sum_eigenProj_eq_one (W_mem_unitaryGroup b) hQ,
+      Matrix.mul_one]
+  have hcol : ∀ c', ∑ c ∈ spec a, R.effectRep (eigP (W a) c * eigP (W b) c') l =
+      R.effectRep (eigP (W b) c') l := by
+    intro c'
+    rw [← R.effectRep_sum, ← Finset.sum_mul, sum_eigenProj_eq_one (W_mem_unitaryGroup a) hP,
+      Matrix.one_mul]
+  obtain ⟨ha0, ha1, ha2⟩ := R.weylValue_spec hR a l
+  obtain ⟨hb0, hb1, hb2⟩ := R.weylValue_spec hR b l
+  have hzero_row : ∀ c ∈ spec a, c ≠ R.weylValue a l → ∀ c' ∈ spec b,
+      R.effectRep (eigP (W a) c * eigP (W b) c') l = 0 := by
+    intro c hc hne c' hc'
+    have := hrow c
+    rw [ha2 c hc hne] at this
+    exact (Finset.sum_eq_zero_iff_of_nonneg (fun x _ => hr0 c x)).mp this c' hc'
+  have hzero_col : ∀ c' ∈ spec b, c' ≠ R.weylValue b l → ∀ c ∈ spec a,
+      R.effectRep (eigP (W a) c * eigP (W b) c') l = 0 := by
+    intro c' hc' hne c hc
+    have := hcol c'
+    rw [hb2 c' hc' hne] at this
+    exact (Finset.sum_eq_zero_iff_of_nonneg (fun x _ => hr0 x c')).mp this c hc
+  have hone : R.effectRep (eigP (W a) (R.weylValue a l) * eigP (W b) (R.weylValue b l)) l = 1 := by
+    have := hrow (R.weylValue a l)
+    rw [ha1, Finset.sum_eq_single (R.weylValue b l)] at this
+    · exact this
+    · intro c' hc' hne
+      exact hzero_col c' hc' hne _ ha0
+    · intro h
+      exact absurd hb0 h
+  have hterm : ∀ c c', (R.F l * (c • eigP (W a) c * c' • eigP (W b) c')).trace =
+      c * c' * (R.effectRep (eigP (W a) c * eigP (W b) c') l : ℂ) := by
+    intro c c'
+    simp only [Matrix.smul_mul, Matrix.mul_smul, Matrix.trace_smul, smul_smul, smul_eq_mul]
+    rw [R.trace_F_mul_eq (hherm c c')]
+    ring
+  conv_lhs => rw [← sum_smul_eigenProj_eq (W_mem_unitaryGroup a) hP,
+    ← sum_smul_eigenProj_eq (W_mem_unitaryGroup b) hQ]
+  rw [Finset.sum_mul_sum, Finset.mul_sum, Matrix.trace_sum,
+    Finset.sum_eq_single (R.weylValue a l)]
+  · rw [Finset.mul_sum, Matrix.trace_sum, Finset.sum_eq_single (R.weylValue b l)]
+    · rw [hterm, hone]
+      simp
+    · intro c' hc' hne
+      rw [hterm, hzero_col c' hc' hne _ ha0]
+      simp
+    · intro h
+      exact absurd hb0 h
+  · intro c hc hne
+    rw [Finset.mul_sum, Matrix.trace_sum]
+    refine Finset.sum_eq_zero fun c' hc' => ?_
+    rw [hterm, hzero_row c hc hne c' hc']
+    simp
+  · intro h
+    exact absurd ha0 h
 
 omit [Fintype Λ] in
 theorem FrameRep.labels_W_conj (R : FrameRep (ZMod d) Λ) {l l' : Λ} (a : PhaseSpace d)
@@ -394,7 +514,39 @@ the constraints (C13), (C15) and (C19). -/
 theorem FrameRep.isWeylValueAssignment (R : FrameRep (ZMod d) Λ)
     (hR : R.IsNonneg (quditStabilizer d)) {e : Λ ≃ PhaseSpace d} (he : R.IsLabelling e) :
     IsWeylValueAssignment fun a => R.weylValue a (e.symm 0) := by
-  sorry
+  have hF := R.F_isHermitian (e.symm 0)
+  refine ⟨fun a => R.norm_weylValue hR a _, fun p q => ?_, fun p q => ?_,
+    fun p q p' q' hc => ?_⟩
+  · -- Hermiticity of `F_{0,0}`, Eq. (C13)
+    simp only [FrameRep.weylValue]
+    rw [star_trace_mul hF, W_conjTranspose, Matrix.mul_smul, Matrix.trace_smul, smul_eq_mul]
+    have h1 : ω (p * q) * ω (-(-p * -q)) = 1 := by
+      rw [← AddChar.map_add_eq_mul]
+      ring_nf
+      exact AddChar.map_zero_eq_one _
+    simp only [neg_neg]
+    linear_combination (-(R.F (e.symm 0) * W (p, q)).trace) * h1
+  · -- Hadamard invariance of `F_{0,0}`, Eq. (C15)
+    have hH : hadamard d * R.F (e.symm 0) * (hadamard d)ᴴ = R.F (e.symm 0) := by
+      have := R.hadamard_conj_F hR he 0 0
+      rwa [neg_zero] at this
+    have h1 : hadamard d * W (-q, p) * (hadamard d)ᴴ = ω (-q * p) • W (p, q) := by
+      rw [hadamard_conj_W, neg_neg]
+    have h2 := conjTranspose_conj_eq hadamard_mem_unitaryGroup (ω_ne_zero (d := d) _) h1
+    simp only [FrameRep.weylValue]
+    conv_lhs => rw [← hH, trace_conj_mul, h2]
+    rw [Matrix.mul_smul, Matrix.trace_smul, smul_eq_mul, ← AddChar.map_neg_eq_inv, mul_comm]
+    congr 2
+    ring
+  · -- Joint measurements of commuting Weyl operators, Eq. (C19)
+    have hab : Commute (W (p, q)) (W (p', q')) := (W_commute_iff p q p' q').mpr hc
+    have h1 := R.trace_F_mul_W_mul_W hR hab (e.symm 0)
+    rw [W_mul_W, Matrix.mul_smul, Matrix.trace_smul, smul_eq_mul] at h1
+    have h2 : ω (p' * q) * ω (-(p' * q)) = 1 := by
+      rw [← AddChar.map_add_eq_mul, add_neg_cancel]
+      exact AddChar.map_zero_eq_one _
+    simp only [FrameRep.weylValue] at h1 ⊢
+    linear_combination (-(R.F (e.symm 0) * W (p + p', q + q')).trace) * h2 + ω (p' * q) * h1
 
 /-- Odd `d`: the frame operator of the ontic state `(0, 0)` is Gross's phase point operator
 `A_{0,0}`. -/
