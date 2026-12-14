@@ -407,10 +407,105 @@ theorem IsEigenProj.isJointEigenProj {a : V} {c : ℂ} {P : Matrix H H ℂ}
 theorem isJointEigenProj_empty (c : V → ℂ) : IsJointEigenProj W (∅ : Set V) c 1 :=
   ⟨by simp [IsHermitian], by simp, fun ψ => by simp⟩
 
+omit [DecidableEq H] in
+/-- Two Hermitian idempotents fixing the same vectors are equal. -/
+theorem eq_of_isHermitian_idem {P Q : Matrix H H ℂ} (hPH : P.IsHermitian) (hPP : P * P = P)
+    (hQH : Q.IsHermitian) (hQQ : Q * Q = Q) (h : ∀ ψ, P *ᵥ ψ = ψ ↔ Q *ᵥ ψ = ψ) : P = Q := by
+  have h1 : P * Q = Q := by
+    apply matrix_ext_mulVec; intro v
+    rw [← Matrix.mulVec_mulVec]
+    exact (h _).2 (by rw [Matrix.mulVec_mulVec, hQQ])
+  have h2 : Q * P = P := by
+    apply matrix_ext_mulVec; intro v
+    rw [← Matrix.mulVec_mulVec]
+    exact (h _).1 (by rw [Matrix.mulVec_mulVec, hPP])
+  calc P = Pᴴ := hPH.eq.symm
+    _ = (Q * P)ᴴ := by rw [h2]
+    _ = P * Q := by rw [conjTranspose_mul, hPH.eq, hQH.eq]
+    _ = Q := h1
+
+omit [DecidableEq H] in
+/-- Existence of the orthogonal projector onto a subspace. -/
+theorem exists_hermitian_idem_fix (K : Submodule ℂ (EuclideanSpace ℂ H)) :
+    ∃ P : Matrix H H ℂ, P.IsHermitian ∧ P * P = P ∧
+      ∀ ψ : H → ℂ, P *ᵥ ψ = ψ ↔ WithLp.toLp 2 ψ ∈ K := by
+  classical
+  let P : Matrix H H ℂ := toEuclideanLin.symm (K.starProjection : EuclideanSpace ℂ H →ₗ[ℂ] _)
+  have hP : toEuclideanLin P = (K.starProjection : EuclideanSpace ℂ H →ₗ[ℂ] _) := by simp [P]
+  have key : ∀ ψ : H → ℂ, P *ᵥ ψ = WithLp.ofLp (K.starProjection (WithLp.toLp 2 ψ)) := by
+    intro ψ
+    have := congrArg (fun f => WithLp.ofLp (f (WithLp.toLp 2 ψ))) hP
+    simpa [Matrix.toLpLin_apply] using this
+  refine ⟨P, ?_, ?_, ?_⟩
+  · rw [← isSymmetric_toEuclideanLin_iff, hP]; exact K.starProjection_isSymmetric
+  · apply toEuclideanLin.injective
+    rw [toLpLin_mul_same, hP]
+    ext v : 1
+    simp only [LinearMap.coe_comp, ContinuousLinearMap.coe_coe, Function.comp_apply]
+    exact Submodule.starProjection_eq_self_iff.mpr (K.starProjection_apply_mem v)
+  · intro ψ
+    rw [key]
+    constructor
+    · intro h
+      have e : WithLp.toLp 2 ψ = K.starProjection (WithLp.toLp 2 ψ) := by
+        conv_lhs => rw [← h]
+      rw [e]; exact K.starProjection_apply_mem _
+    · intro h
+      rw [Submodule.starProjection_eq_self_iff.mpr h]
+
+omit [DecidableEq H] in
+/-- If `A` and `Aᴴ` both preserve the fixed space of a Hermitian idempotent `P`, then `A`
+commutes with `P`. -/
+theorem commute_of_preserves {P A : Matrix H H ℂ} (hPH : P.IsHermitian) (hPP : P * P = P)
+    (hA : ∀ ψ, P *ᵥ ψ = ψ → P *ᵥ (A *ᵥ ψ) = A *ᵥ ψ)
+    (hA' : ∀ ψ, P *ᵥ ψ = ψ → P *ᵥ (Aᴴ *ᵥ ψ) = Aᴴ *ᵥ ψ) : Commute A P := by
+  have key : ∀ B : Matrix H H ℂ, (∀ ψ, P *ᵥ ψ = ψ → P *ᵥ (B *ᵥ ψ) = B *ᵥ ψ) →
+      P * B * P = B * P := by
+    intro B hB
+    apply matrix_ext_mulVec; intro v
+    rw [← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec]
+    exact hB _ (by rw [Matrix.mulVec_mulVec, hPP])
+  have h1 := key A hA
+  have h2 := congrArg conjTranspose (key Aᴴ hA')
+  simp only [conjTranspose_mul, conjTranspose_conjTranspose, hPH.eq] at h2
+  show A * P = P * A
+  calc A * P = P * A * P := h1.symm
+    _ = P * A := by rw [Matrix.mul_assoc]; exact h2
+
+omit [DecidableEq H] in
+/-- The product of two commuting Hermitian idempotents is a Hermitian idempotent, fixing exactly
+the common fixed vectors. -/
+theorem isHermitian_idem_mul {P Q : Matrix H H ℂ} (hPH : P.IsHermitian) (hPP : P * P = P)
+    (hQH : Q.IsHermitian) (hQQ : Q * Q = Q) (hc : Commute P Q) :
+    (P * Q).IsHermitian ∧ P * Q * (P * Q) = P * Q ∧
+      ∀ ψ, (P * Q) *ᵥ ψ = ψ ↔ P *ᵥ ψ = ψ ∧ Q *ᵥ ψ = ψ := by
+  refine ⟨?_, ?_, fun ψ => ⟨fun h => ⟨?_, ?_⟩, fun ⟨h1, h2⟩ => ?_⟩⟩
+  · show (P * Q)ᴴ = P * Q
+    rw [conjTranspose_mul, hPH.eq, hQH.eq]; exact hc.eq.symm
+  · calc P * Q * (P * Q) = P * (Q * P) * Q := by simp only [Matrix.mul_assoc]
+      _ = P * (P * Q) * Q := by rw [hc.eq]
+      _ = P * Q := by rw [← Matrix.mul_assoc, hPP, Matrix.mul_assoc, hQQ]
+  · rw [← h, Matrix.mulVec_mulVec, ← Matrix.mul_assoc, hPP]
+  · rw [← h, Matrix.mulVec_mulVec, hc.eq, ← Matrix.mul_assoc, hQQ]
+  · rw [← Matrix.mulVec_mulVec, h2, h1]
+
 /-- The projector onto a joint eigenspace exists and is unique. -/
 theorem existsUnique_isJointEigenProj (S : Set V) (c : V → ℂ) :
     ∃! P, IsJointEigenProj W S c P := by
-  sorry
+  obtain ⟨P, hPH, hPP, hPK⟩ := exists_hermitian_idem_fix
+    (⨅ a ∈ S, LinearMap.ker (toEuclideanLin (W a - c a • 1)))
+  have hP : IsJointEigenProj W S c P := by
+    refine ⟨hPH, hPP, fun ψ => ?_⟩
+    rw [hPK]
+    simp only [Submodule.mem_iInf]
+    refine forall₂_congr fun a _ => ?_
+    simp only [LinearMap.mem_ker, Matrix.toLpLin_apply, sub_mulVec, smul_mulVec, one_mulVec]
+    rw [← sub_eq_zero (a := W a *ᵥ ψ)]
+    constructor
+    · intro h; exact (WithLp.toLp_injective 2) (by simpa using h)
+    · intro h; rw [h]; rfl
+  exact ⟨P, hP, fun Q hQ => eq_of_isHermitian_idem hQ.isHermitian hQ.mul_self hPH hPP
+    fun ψ => (hQ.mulVec_eq_iff ψ).trans (hP.mulVec_eq_iff ψ).symm⟩
 
 /-- Adding one more commuting unitary to a joint measurement: if `W a` is unitary and commutes
 with every `W b`, `b ∈ S`, then the spectral projector `Q` of `W a` commutes with the joint
@@ -421,7 +516,19 @@ theorem IsJointEigenProj.insert {S : Set V} {c : V → ℂ} {P Q : Matrix H H �
     (ha : W a ∈ unitaryGroup H ℂ) (hS : ∀ b ∈ S, Commute (W a) (W b))
     (hP : IsJointEigenProj W S c P) (hQ : IsEigenProj (W a) (c a) Q) :
     Commute Q P ∧ IsJointEigenProj W (insert a S) c (Q * P) := by
-  sorry
+  have pres : ∀ A : Matrix H H ℂ, (∀ b ∈ S, Commute A (W b)) →
+      ∀ ψ, P *ᵥ ψ = ψ → P *ᵥ (A *ᵥ ψ) = A *ᵥ ψ := by
+    intro A hA ψ hψ
+    rw [hP.mulVec_eq_iff] at hψ ⊢
+    intro b hb
+    rw [Matrix.mulVec_mulVec, ← (hA b hb).eq, ← Matrix.mulVec_mulVec, hψ b hb, mulVec_smul]
+  have hWP : Commute (W a) P := commute_of_preserves hP.isHermitian hP.mul_self
+    (pres _ hS) (pres _ fun b hb => commute_conjTranspose_of_unitary ha (hS b hb))
+  have hPQ : Commute P Q := hQ.commute_of_commute hWP.symm (by rw [hP.isHermitian.eq]; exact hWP.symm)
+  obtain ⟨h1, h2, h3⟩ := isHermitian_idem_mul hQ.isHermitian hQ.mul_self hP.isHermitian
+    hP.mul_self hPQ.symm
+  refine ⟨hPQ.symm, h1, h2, fun ψ => ?_⟩
+  rw [h3, hQ.mulVec_eq_iff, hP.mulVec_eq_iff, Set.forall_mem_insert]
 
 /-- The projectors of the joint measurement of a commuting set of Weyl operators are effects of
 the stabilizer subtheory. -/
@@ -625,12 +732,38 @@ theorem IsEigenProj.isPureStabilizerState {a : PhaseSpace d} {c : ℂ} {P : Qudi
   · rintro ⟨z, rfl⟩
     rw [mulVec_smul, hPψ]
 
+theorem isEigenProj_W_zero_zero : IsEigenProj (W (0 : PhaseSpace d)) 0 0 :=
+  ⟨by simp [IsHermitian], by simp, fun ψ => by simp [eq_comm]⟩
+
 /-- Joint measurability of commuting Weyl operators: the product of spectral projectors of two
 commuting Weyl operators is an effect of the stabilizer subtheory. -/
 theorem IsEigenProj.mul_mem_effects {a b : PhaseSpace d} {c c' : ℂ} {P Q : QuditOp d}
     (hab : Commute (W a) (W b)) (hP : IsEigenProj (W a) c P) (hQ : IsEigenProj (W b) c' Q) :
     P * Q ∈ (quditStabilizer d).effects := by
-  sorry
+  classical
+  by_cases hab' : a = b
+  · subst hab'
+    by_cases hcc : c = c'
+    · subst hcc
+      have : Q = P := (existsUnique_isEigenProj (W a) c).unique hQ hP
+      rw [this, hP.mul_self]; exact hP.mem_effects
+    · rw [hP.mul_eq_zero_of_ne (W_mem_unitaryGroup a) hQ hcc]
+      exact isEigenProj_W_zero_zero.mem_effects
+  · let cf : PhaseSpace d → ℂ := fun x => if x = b then c' else c
+    have hP' : IsJointEigenProj (W : PhaseSpace d → QuditOp d) {a} cf P :=
+      ⟨hP.isHermitian, hP.mul_self, fun ψ => by
+        simpa [cf, hab'] using hP.mulVec_eq_iff ψ⟩
+    have hQ' : IsEigenProj (W b) (cf b) Q := by simpa [cf] using hQ
+    obtain ⟨hc, hj⟩ := hP'.insert (W_mem_unitaryGroup b)
+      (by rintro _ rfl; exact hab.symm) hQ'
+    rw [← hc.eq]
+    refine IsStabilizerProc.measure ?_ hj
+    simp only [Set.mem_insert_iff, Set.mem_singleton_iff]
+    rintro x (rfl | rfl) y (rfl | rfl)
+    · exact Commute.refl _
+    · exact hab.symm
+    · exact hab
+    · exact Commute.refl _
 
 /-- The effects of the stabilizer subtheory are exactly "transformation, then discard". -/
 theorem mem_effects_quditStabilizer_iff {E : QuditOp d} :
@@ -652,9 +785,6 @@ theorem mem_effects_quditStabilizer_iff {E : QuditOp d} :
     rw [e]
     exact .comp .discard hΦ
 
-theorem isEigenProj_W_zero_zero : IsEigenProj (W (0 : PhaseSpace d)) 0 0 :=
-  ⟨by simp [IsHermitian], by simp, fun ψ => by simp [eq_comm]⟩
-
 /-- On the trivial system, discarding is the identity. -/
 theorem discard_I_eq_id {H : Type*} [Fintype H] [DecidableEq H] :
     (discard : Proc (Sys.space H) .I .I) = LinearMap.id := by
@@ -673,13 +803,76 @@ theorem prep_one_I_eq_id {H : Type*} [Fintype H] [DecidableEq H] :
 
 theorem isStabilizerProc_zero_S_S :
     IsStabilizerProc (W : PhaseSpace d → QuditOp d) (0 : Proc (Sys.space (ZMod d)) .S .S) := by
-  sorry
+  have hm : IsStabilizerProc (W : PhaseSpace d → QuditOp d)
+      (meas (0 : QuditOp d) : Proc (Sys.space (ZMod d)) .S .I) :=
+    IsStabilizerProc.measure (by rintro _ rfl _ rfl; exact Commute.refl _)
+      isEigenProj_W_zero_zero.isJointEigenProj
+  have h := IsStabilizerProc.comp
+    (IsStabilizerProc.prep (W := (W : PhaseSpace d → QuditOp d))
+      (isPureStabilizerState_single (0 : ZMod d))) hm
+  have e : (prep (Matrix.single (0 : ZMod d) 0 1) : Proc (Sys.space (ZMod d)) .I .S) ∘ₗ
+      (meas (0 : QuditOp d) : Proc (Sys.space (ZMod d)) .S .I) = 0 :=
+    LinearMap.ext fun M => by simp
+  rwa [e] at h
 
 /-- The single-qudit stabilizer subtheory satisfies the standing assumptions on the operational
 theory (it is closed under composition and mixtures, contains the zero processes and the
 deterministic effect, and its processes are Hermiticity-preserving). -/
 theorem quditStabilizerTheory_isGPT : (quditStabilizerTheory d).IsGPT := by
-  sorry
+  have hprep : IsStabilizerProc (W : PhaseSpace d → QuditOp d)
+      (prep (Matrix.single (0 : ZMod d) 0 1) : Proc (Sys.space (ZMod d)) .I .S) :=
+    .prep (isPureStabilizerState_single 0)
+  refine ⟨⟨inferInstanceAs (Unique PUnit)⟩, fun s => .id s, fun hg hf => .comp hg hf, ?_,
+    fun hp₀ hp₁ hf hg => .mix hp₀ hp₁ hf hg, ?_, ?_⟩
+  · intro s t
+    show IsStabilizerProc _ _
+    have h0 := isStabilizerProc_zero_S_S (d := d)
+    cases s <;> cases t
+    · have := IsStabilizerProc.comp .discard (IsStabilizerProc.comp h0 hprep)
+      simpa using this
+    · have := IsStabilizerProc.comp h0 hprep
+      simpa using this
+    · have := IsStabilizerProc.comp .discard h0
+      simpa using this
+    · exact h0
+  · intro s
+    show IsStabilizerProc _ _
+    cases s
+    · have := IsStabilizerProc.id (W := (W : PhaseSpace d → QuditOp d)) .I
+      rwa [← discard_I_eq_id] at this
+    · exact .discard
+  · intro s t f hf
+    change IsStabilizerProc _ f at hf
+    induction hf with
+    | prep hρ =>
+      intro M hM
+      obtain ⟨ψ, -, -, -, rfl, -⟩ := hρ
+      show (M.trace • vecMulVec ψ (star ψ))ᴴ = _
+      rw [conjTranspose_smul, ← trace_conjTranspose, hM.eq, conjTranspose_vecMulVec, star_star]
+      rfl
+    | clifford hU =>
+      intro M hM; exact isHermitian_mul_mul_conjTranspose _ hM
+    | measure _ hP =>
+      intro M hM
+      show ((_ * M).trace • (1 : Matrix PUnit PUnit ℂ))ᴴ = _
+      rw [conjTranspose_smul, ← trace_conjTranspose, conjTranspose_mul, hM.eq, hP.isHermitian.eq,
+        trace_mul_comm, conjTranspose_one]
+      rfl
+    | discard =>
+      intro M hM
+      show (((1 : QuditOp d) * M).trace • (1 : Matrix PUnit PUnit ℂ))ᴴ = _
+      rw [conjTranspose_smul, Matrix.one_mul, ← trace_conjTranspose, hM.eq, conjTranspose_one]
+      simp
+    | id s => intro M hM; exact hM
+    | comp _ _ ihg ihf => intro M hM; exact ihg _ (ihf M hM)
+    | mix _ _ _ _ ihf ihg =>
+      intro M hM
+      simp only [LinearMap.add_apply, LinearMap.smul_apply]
+      refine IsHermitian.add ?_ ?_
+      · show (_ • _)ᴴ = _
+        rw [conjTranspose_smul, star_trivial, (ihf M hM).eq]
+      · show (_ • _)ᴴ = _
+        rw [conjTranspose_smul, star_trivial, (ihg M hM).eq]
 
 /-- Every Weyl operator commutes with a *nondegenerate* Weyl operator, i.e. one all of whose
 spectral projectors have rank at most one. (Write `a = g • a'` with `a'` of order `d` in

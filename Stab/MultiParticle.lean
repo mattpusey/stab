@@ -329,6 +329,34 @@ theorem isEigenProj_submatrix {M P : Matrix H H ℂ} {c : ℂ} (h : IsEigenProj 
   change _ ↔ (M *ᵥ φ) ∘ e = (c • φ) ∘ e
   rw [comp_equiv_eq_iff e]
 
+/-- Joint eigenprojectors transport along a reindexing `e` and a surjective relabelling `g` of
+the operators. -/
+theorem isJointEigenProj_submatrix (g : V' → V) (hg : Function.Surjective g)
+    (hW : ∀ v, W' v = (W (g v)).submatrix e e) {S : Set V} {c : V → ℂ} {P : Matrix H H ℂ}
+    (h : IsJointEigenProj W S c P) :
+    IsJointEigenProj W' (g ⁻¹' S) (c ∘ g) (P.submatrix e e) := by
+  obtain ⟨h1, h2, h3⟩ := h
+  refine ⟨h1.submatrix e, by rw [submatrix_mul_equiv, h2], fun ψ' => ?_⟩
+  obtain ⟨φ, rfl⟩ : ∃ φ : H → ℂ, ψ' = φ ∘ e := ⟨ψ' ∘ e.symm, by ext; simp⟩
+  have : φ ∘ ⇑e ∘ ⇑e.symm = φ := by ext; simp
+  have key : ∀ v, (W' v *ᵥ (φ ∘ e) = (c ∘ g) v • (φ ∘ e)) ↔ W (g v) *ᵥ φ = c (g v) • φ := by
+    intro v
+    rw [hW, submatrix_mulVec_equiv, Function.comp_assoc, this, ← comp_equiv_eq_iff e]
+    rfl
+  rw [submatrix_mulVec_equiv, Function.comp_assoc, this, comp_equiv_eq_iff e, h3 φ]
+  constructor
+  · intro h v hv
+    exact (key v).mpr (h _ hv)
+  · intro h a ha
+    obtain ⟨v, rfl⟩ := hg a
+    exact (key v).mp (h v ha)
+
+/-- Commutation transports along a reindexing. -/
+theorem commute_submatrix {A B : Matrix H H ℂ} (h : Commute A B) :
+    Commute (A.submatrix e e) (B.submatrix e e) := by
+  unfold Commute SemiconjBy
+  rw [submatrix_mul_equiv, submatrix_mul_equiv, h.eq]
+
 end Generic
 
 section RegTensor
@@ -726,7 +754,20 @@ theorem isMultiStabilizerProc_transport {s t : Sys} {f : Proc (Sys.space (ZMod d
     exact .clifford (isClifford_submatrix (e1 d) (fun v => v 0) (fun a _ => a) (fun _ => rfl)
       hW hU)
   | measure hS hP =>
-    sorry
+    rename_i S c P
+    rw [transport_meas]
+    have hJ : IsJointEigenProj (multiW : (Fin 1 → PhaseSpace d) → _)
+        ((fun v : Fin 1 → PhaseSpace d => v 0) ⁻¹' S) (c ∘ fun v => v 0)
+        (P.submatrix (e1 d) (e1 d)) :=
+      isJointEigenProj_submatrix (W := (W : PhaseSpace d → QuditOp d))
+        (W' := (multiW : (Fin 1 → PhaseSpace d) → _)) (e1 d)
+        (fun v : Fin 1 → PhaseSpace d => v 0) (fun a => ⟨fun _ => a, rfl⟩) hW hP
+    have hC : ∀ a ∈ (fun v : Fin 1 → PhaseSpace d => v 0) ⁻¹' S,
+        ∀ b ∈ (fun v : Fin 1 → PhaseSpace d => v 0) ⁻¹' S, Commute (multiW a) (multiW b) := by
+      intro a ha b hb
+      rw [hW, hW]
+      exact commute_submatrix (e1 d) (hS _ ha _ hb)
+    exact .measure hC hJ
   | discard =>
     rw [transport_meas, submatrix_one_equiv]
     exact .discard 1
@@ -818,6 +859,13 @@ theorem isHermitian_trace_smul {H K : Type*} [Fintype H] {M : Matrix H H ℂ} (h
   unfold IsHermitian
   rw [conjTranspose_smul, ← trace_conjTranspose, hM.eq, hA.eq]
 
+theorem isHermitian_trace_mul_smul {H K : Type*} [Fintype H] {P M : Matrix H H ℂ}
+    (hP : P.IsHermitian) (hM : M.IsHermitian) {A : Matrix K K ℂ} (hA : A.IsHermitian) :
+    ((P * M).trace • A).IsHermitian := by
+  unfold IsHermitian
+  rw [conjTranspose_smul, ← trace_conjTranspose, conjTranspose_mul, hP.eq, hM.eq, trace_mul_comm,
+    hA.eq]
+
 theorem isHermitian_vecMulVec_star {H : Type*} (ψ : H → ℂ) :
     (vecMulVec ψ (star ψ)).IsHermitian := by
   ext i j
@@ -831,7 +879,10 @@ theorem isMultiStabilizerProc_isHermitian {m n : ℕ} {f : Proc (Reg d) m n}
     intro M hM
     exact isHermitian_trace_smul hM (isHermitian_vecMulVec_star ψ)
   | clifford hU => exact fun M hM => isHermitian_mul_mul_conjTranspose _ hM
-  | measure hS hP => sorry
+  | measure hS hP =>
+    intro M hM
+    simp only [meas_apply]
+    exact isHermitian_trace_mul_smul hP.isHermitian hM isHermitian_one
   | discard n =>
     intro M hM
     simp only [meas_apply, Matrix.one_mul]
@@ -873,7 +924,14 @@ theorem single_mem_states : (Matrix.single (0 : ZMod d) 0 (1 : ℂ)) ∈ (quditS
   (isPureStabilizerState_single 0).mem_states
 
 theorem zero_mem_multi (m n : ℕ) : IsMultiStabilizerProc d (0 : Proc (Reg d) m n) := by
-  sorry
+  have h1 := prep_piTensor_mem n (fun _ => Matrix.single (0 : ZMod d) 0 (1 : ℂ))
+    (fun _ => single_mem_states)
+  have h2 : IsMultiStabilizerProc d (meas (0 : Matrix (Reg d m) (Reg d m) ℂ) : Proc (Reg d) m 0) :=
+    .measure (by rintro _ rfl _ rfl; exact Commute.refl _) (isEigenProj_zero m).isJointEigenProj
+  have h3 := IsMultiStabilizerProc.comp h1 h2
+  convert h3 using 1
+  ext1 M
+  simp
 
 end GPT
 section FullDim

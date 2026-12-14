@@ -795,6 +795,72 @@ theorem measure_inCone (hd : Odd d) {a : V} {c : ℂ} {P : Matrix H H ℂ}
   · rw [S.specProj_conjTranspose]
     exact S.specProj_conj_inCone hd a s l
 
+/-- Conjugation by a spectral projector of a Weyl operator preserves the cone. -/
+theorem conj_inCone (hd : Odd d) {a : V} {c : ℂ} {P : Matrix H H ℂ}
+    (hP : IsEigenProj (S.W a) c P) {X : Matrix H H ℂ} (hX : InCone S.A X) :
+    InCone S.A (P * X * Pᴴ) :=
+  InCone.map (superop P) (fun l => S.measure_inCone hd hP l) hX
+
+theorem W_mem_unitaryGroup (a : V) : S.W a ∈ unitaryGroup H ℂ :=
+  Matrix.mem_unitaryGroup_iff'.mpr (S.W_conjTranspose_mul a)
+
+/-- Conjugation by the joint eigenprojector of a finite commuting set of Weyl operators
+preserves the cone. -/
+theorem jointConj_inCone_finset (hd : Odd d) (F : Finset V) :
+    ∀ (c : V → ℂ) (P : Matrix H H ℂ), (∀ a ∈ F, ∀ b ∈ F, Commute (S.W a) (S.W b)) →
+      IsJointEigenProj S.W (↑F : Set V) c P →
+      ∀ X : Matrix H H ℂ, InCone S.A X → InCone S.A (P * X * Pᴴ) := by
+  induction F using Finset.induction_on with
+  | empty =>
+    intro c P _ hP X hX
+    rw [Finset.coe_empty] at hP
+    rw [(existsUnique_isJointEigenProj (W := S.W) ∅ c).unique hP (isJointEigenProj_empty c)]
+    simpa using hX
+  | insert a F haF ih =>
+    intro c P hcomm hP X hX
+    rw [Finset.coe_insert] at hP
+    obtain ⟨PF, hPF⟩ := (existsUnique_isJointEigenProj (W := S.W) (↑F : Set V) c).exists
+    obtain ⟨Q, hQ⟩ := (existsUnique_isEigenProj (S.W a) (c a)).exists
+    have hins := (IsJointEigenProj.insert (S.W_mem_unitaryGroup a)
+      (fun b hb => hcomm a (Finset.mem_insert_self _ _) b (Finset.mem_insert_of_mem hb))
+      hPF hQ).2
+    rw [(existsUnique_isJointEigenProj (W := S.W) _ c).unique hP hins]
+    have hF := ih c PF (fun a' ha' b hb => hcomm a' (Finset.mem_insert_of_mem ha') b
+      (Finset.mem_insert_of_mem hb)) hPF X hX
+    have := S.conj_inCone hd hQ hF
+    rw [Matrix.conjTranspose_mul]
+    simpa only [Matrix.mul_assoc] using this
+
+/-- Conjugation by the joint eigenprojector of a commuting set of Weyl operators preserves the
+cone. -/
+theorem jointConj_inCone (hd : Odd d) {T : Set V} {c : V → ℂ} {P : Matrix H H ℂ}
+    (hT : ∀ a ∈ T, ∀ b ∈ T, Commute (S.W a) (S.W b)) (hP : IsJointEigenProj S.W T c P)
+    {X : Matrix H H ℂ} (hX : InCone S.A X) : InCone S.A (P * X * Pᴴ) := by
+  classical
+  have hT' : (↑T.toFinset : Set V) = T := Set.coe_toFinset T
+  refine S.jointConj_inCone_finset hd T.toFinset c P (fun a ha b hb => ?_) (by rw [hT']; exact hP) X hX
+  exact hT a (Set.mem_toFinset.mp ha) b (Set.mem_toFinset.mp hb)
+
+theorem trace_A (m : V) : (S.A m).trace = 1 := by
+  have := S.trace_A_G m 0
+  rwa [S.G_zero, Matrix.mul_one, map_zero, neg_zero, AddChar.map_zero_eq_one] at this
+
+/-- The trace of an element of the cone is a nonnegative real number. -/
+theorem InCone.trace_nonneg {X : Matrix H H ℂ} (hX : InCone S.A X) :
+    ∃ r : ℝ, 0 ≤ r ∧ X.trace = (r : ℂ) := by
+  obtain ⟨r, hr, rfl⟩ := hX
+  refine ⟨∑ i, r i, Finset.sum_nonneg fun i _ => hr i, ?_⟩
+  simp [Matrix.trace_sum, Matrix.trace_smul, S.trace_A]
+
+/-- The outcome probabilities of a joint measurement of commuting Weyl operators on a phase point
+operator are nonnegative reals. -/
+theorem jointMeas_trace (hd : Odd d) {T : Set V} {c : V → ℂ} {P : Matrix H H ℂ}
+    (hT : ∀ a ∈ T, ∀ b ∈ T, Commute (S.W a) (S.W b)) (hP : IsJointEigenProj S.W T c P)
+    (l : V) : ∃ r : ℝ, 0 ≤ r ∧ (P * S.A l).trace = (r : ℂ) := by
+  have h := GrossSys.InCone.trace_nonneg S (S.jointConj_inCone hd hT hP (InCone.mem (F := S.A) l))
+  have hPH : Pᴴ = P := hP.isHermitian
+  rwa [hPH, Matrix.trace_mul_cycle, hP.mul_self] at h
+
 end GrossSys
 
 /-! ### Gross's representation of a single qudit -/
