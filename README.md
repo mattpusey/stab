@@ -12,18 +12,22 @@ together with the representation (structure) theorem it relies on, from
 > *A structure theorem for generalized-noncontextual ontological models*,
 > [arXiv:2005.07161](https://arxiv.org/abs/2005.07161).
 
-**Status.** Everything except the existence direction of Theorem 1(a) is proved, with no
-`sorry` and no axioms beyond Lean's standard three (`propext`, `Classical.choice`, `Quot.sound`):
+**Status: complete.** Every statement is proved. There is no `sorry`, and no declaration depends
+on any axiom beyond Lean's standard three (`propext`, `Classical.choice`, `Quot.sound`); run
+`lake env lean scripts/AxiomAudit.lean` to check. This covers:
 
-* Theorem 1(a), uniqueness, and Theorem 1(b), single- and multi-particle, both for frame
-  representations and for abstract diagram-preserving quasiprobability representations;
+* Theorem 1(a) (existence and uniqueness) and Theorem 1(b), single- and multi-particle, both for
+  frame representations and for abstract diagram-preserving quasiprobability representations;
 * the representation (structure) theorem of arXiv:2005.07161, its dimension corollary, its
   converse, and its extension to parallel composition;
-* Lemmas 1–3 and Theorem 2 (in the form described below).
+* Lemmas 1–3 and Theorem 2 (in the form described below);
+* that Gross's representation is nonnegative on the whole stabilizer subtheory (Gross's 2006
+  result, which the paper cites).
 
-What remains is `Stab/Existence.lean`: that Gross's representation is nonnegative on the whole
-stabilizer subtheory. This is Gross's 2006 result, which the paper cites rather than proves; see
-that file for its current state.
+What is *not* formalised is listed under "Modelling choices": the notion of promoting the
+stabilizer subtheory to universal quantum computation (so Theorem 3, and the computational
+premise of Theorem 2), and the equivalence between nonnegative quasiprobability representations
+of the GPT and noncontextual ontological models of the operational theory.
 
 ## Building
 
