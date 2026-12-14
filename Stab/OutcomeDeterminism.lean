@@ -69,29 +69,14 @@ theorem effectRep_sum (R : FrameRep (ZMod d) Λ) {ι : Type*} (s : Finset ι)
 theorem effectRep_one (R : FrameRep (ZMod d) Λ) (l : Λ) : R.effectRep 1 l = 1 := by
   simp [Frame.effectRep, R.trace_F l]
 
-/-- `P ρ P` is a state for a Weyl eigenprojector `P` and a computational basis state. -/
-theorem mem_states_lueders {a : PhaseSpace d} {c : ℂ} {P : QuditOp d}
-    (hP : IsEigenProj (W a) c P) (x : ZMod d) :
-    P * Matrix.single x x 1 * Pᴴ ∈ (quditStabilizer d).states := by
-  have h := IsStabilizerProc.comp (IsStabilizerProc.measure (W := (W : PhaseSpace d → QuditOp d))
-    hP) (IsStabilizerProc.prep (isPureStabilizerState_single x))
-  have heq : (superop P ∘ₗ (prep (Matrix.single x x 1) :
-      Proc (Sys.space (ZMod d)) Sys.I Sys.S)) =
-      (prep (P * Matrix.single x x 1 * Pᴴ) : Proc (Sys.space (ZMod d)) Sys.I Sys.S) := by
-    ext M : 1
-    simp only [LinearMap.comp_apply, prep_apply, superop_apply]
-    rw [Matrix.mul_smul, Matrix.smul_mul]
-  rw [heq] at h
-  exact h
-
+/-- A spectral projector of a Weyl operator is represented nonnegatively as a (subnormalised)
+state: it is a sum of pure stabilizer states. -/
 theorem stateRep_eigenProj_nonneg (R : FrameRep (ZMod d) Λ)
     (hR : R.IsNonneg (quditStabilizer d)) {a : PhaseSpace d} {c : ℂ} {P : QuditOp d}
     (hP : IsEigenProj (W a) c P) (l : Λ) : 0 ≤ R.stateRep P l := by
-  have hsum : P = ∑ x : ZMod d, P * Matrix.single x x 1 * Pᴴ := by
-    rw [← Finset.sum_mul, ← Finset.mul_sum, Matrix.sum_single_one, Matrix.mul_one,
-      hP.isHermitian.eq, hP.mul_self]
-  rw [hsum, stateRep_sum]
-  exact Finset.sum_nonneg fun x _ => hR.state _ (mem_states_lueders hP x) l
+  obtain ⟨s, hs, rfl⟩ := hP.eq_sum_isPureStabilizerState
+  rw [stateRep_sum]
+  exact Finset.sum_nonneg fun ρ hρ => hR.state _ (hs ρ hρ).mem_states l
 
 theorem effectRep_eigenProj_nonneg (R : FrameRep (ZMod d) Λ)
     (hR : R.IsNonneg (quditStabilizer d)) {a : PhaseSpace d} {c : ℂ} {P : QuditOp d}

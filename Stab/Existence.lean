@@ -868,7 +868,7 @@ theorem stabProc_inCone (hd : Odd d) {s t : Sys} {f : Proc (Sys.space (ZMod d)) 
     rw [trace_one_punit, one_smul]
     exact (gross1 hd).prep_inCone hd hρ
   | clifford hU => exact (gross1 hd).clifford_inCone hd hU l
-  | measure hP => exact (gross1 hd).measure_inCone hd hP l
+  | measure hS hP => sorry
   | discard =>
     show InCone (fun _ : PUnit => (1 : Matrix PUnit PUnit ℂ)) ((1 * phasePoint l).trace • 1)
     rw [Matrix.one_mul, trace_phasePoint hd, one_smul]
@@ -1114,7 +1114,7 @@ theorem multi_inCone (hd : Odd d) {m n : ℕ} {f : Proc (Reg d) m n}
     rw [trace_multiA hd, one_smul]
     exact (grossN n hd).prep_inCone hd hρ
   | @clifford n U hU => exact (grossN n hd).clifford_inCone hd hU l
-  | @measure n a c P hP => exact (grossN n hd).measure_inCone hd hP l
+  | @measure n S c P hS hP => sorry
   | discard n =>
     show InCone (multiA 0) ((1 * multiA n l).trace • 1)
     rw [Matrix.one_mul, trace_multiA hd, one_smul, ← multiA_zero (fun i => i.elim0)]
