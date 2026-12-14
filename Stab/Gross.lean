@@ -112,10 +112,6 @@ theorem trace_phasePoint (hd : Odd d) (a : PhaseSpace d) : (phasePoint a).trace 
   have := trace_phasePoint_mul_W' a 0
   simpa [symp] using this
 
-theorem sum_ω_mul (e : ZMod d) : ∑ x : ZMod d, ω (x * e) = if e = 0 then (d : ℂ) else 0 := by
-  rw [AddChar.sum_mulShift _ (ZMod.isPrimitive_stdAddChar d)]
-  simp
-
 /-- Character sum over phase space, `∑ c, ω ([e, c]) = d² δ_{e,0}`. -/
 theorem sum_ω_symp (e : PhaseSpace d) :
     ∑ c : PhaseSpace d, ω (symp e c) = if e = 0 then (d : ℂ) ^ 2 else 0 := by
