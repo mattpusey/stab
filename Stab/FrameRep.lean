@@ -281,7 +281,7 @@ theorem born_rule (R : FrameRep H Λ) {ρ E : Matrix H H ℂ}
       refine Finset.sum_congr rfl fun l _ => ?_
       rw [map_smul, ← hΦ' l]
     rw [h1]
-    simp only [Matrix.mul_sum, Matrix.mul_smul, trace_sum, trace_smul, smul_eq_mul,
+    simp only [Matrix.mul_smul, trace_sum, trace_smul, smul_eq_mul,
       Finset.mul_sum]
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun l' _ => Finset.sum_congr rfl fun l _ => ?_
@@ -323,16 +323,6 @@ theorem ext_F {R R' : FrameRep H Λ} (h : R.F = R'.F) : R = R' := by
   subst this
   rfl
 
-/-- **Lemma 1** (existence). Every basis `F` of the Hermitian operators consisting of
-unit-trace operators is the frame of a frame representation: there are Hermitian operators
-`D_λ` with `tr (D_λ' F_λ) = δ_{λ,λ'}`, and these again form a basis of the Hermitian operators
-(`FrameRep.linearIndependent_D`, `FrameRep.span_D`). -/
-theorem exists_of_basis (F : Λ → Matrix H H ℂ) (hF : ∀ l, (F l).IsHermitian)
-    (hli : LinearIndependent ℝ F)
-    (hspan : ∀ M : Matrix H H ℂ, M.IsHermitian → M ∈ Submodule.span ℝ (Set.range F))
-    (htr : ∀ l, (F l).trace = 1) : ∃ R : FrameRep H Λ, R.F = F := by
-  sorry
-
 /-- **Lemma 1** in the form stated in the paper: given a basis `F` of the real vector space of
 Hermitian operators, there is a unique family `D` of Hermitian operators satisfying
 `tr (D_λ' F_λ) = δ_{λ,λ'}` (Eq. (B1)). -/
@@ -341,9 +331,126 @@ theorem existsUnique_dual (F : Λ → Matrix H H ℂ) (hF : ∀ l, (F l).IsHermi
     (hspan : ∀ M : Matrix H H ℂ, M.IsHermitian → M ∈ Submodule.span ℝ (Set.range F)) :
     ∃! D : Λ → Matrix H H ℂ, (∀ l, (D l).IsHermitian) ∧
       ∀ l l', (D l' * F l).trace = if l = l' then 1 else 0 := by
-  sorry
+  classical
+  let b := Module.Basis.mk (linearIndependent_complex_of_real hF hli)
+    (top_le_span_complex_of_real hspan)
+  have hb : ∀ l, b l = F l := fun l => by simp [b]
+  -- represent the coordinate functionals through the trace pairing
+  let N : Λ → Matrix H H ℂ := fun l => Matrix.of fun i j => b.coord l (Matrix.single j i 1)
+  have hN : ∀ l X, (N l * X).trace = b.coord l X := by
+    intro l X
+    have hlin : (N l * X).trace = (Matrix.traceLinearMap H ℂ ℂ ∘ₗ LinearMap.mulLeft ℂ (N l)) X :=
+      rfl
+    rw [hlin]
+    congr 1
+    refine Matrix.ext_linearMap (h := fun i j => LinearMap.ext_ring ?_)
+    simp [trace_mul_single, N]
+  have hNF : ∀ l l', (N l' * F l).trace = if l = l' then 1 else 0 := by
+    intro l l'
+    rw [hN, ← hb, Module.Basis.coord_apply, Module.Basis.repr_self, Finsupp.single_apply]
+  have hherm : ∀ l, (N l).IsHermitian := fun l => by
+    apply eq_of_trace_mul_eq hspan
+    intro m
+    rw [show (N l)ᴴ * F m = (F m * N l)ᴴ by rw [conjTranspose_mul, (hF m).eq],
+      trace_conjTranspose, trace_mul_comm, hNF]
+    split_ifs <;> simp
+  refine ⟨N, ⟨hherm, hNF⟩, ?_⟩
+  rintro D ⟨_, hD⟩
+  funext l
+  exact eq_of_trace_mul_eq hspan fun m => by rw [hD, hNF]
+
+/-- **Lemma 1** (existence). Every basis `F` of the Hermitian operators consisting of
+unit-trace operators is the frame of a frame representation: there are Hermitian operators
+`D_λ` with `tr (D_λ' F_λ) = δ_{λ,λ'}`, and these again form a basis of the Hermitian operators
+(`FrameRep.linearIndependent_D`, `FrameRep.span_D`). -/
+theorem exists_of_basis (F : Λ → Matrix H H ℂ) (hF : ∀ l, (F l).IsHermitian)
+    (hli : LinearIndependent ℝ F)
+    (hspan : ∀ M : Matrix H H ℂ, M.IsHermitian → M ∈ Submodule.span ℝ (Set.range F))
+    (htr : ∀ l, (F l).trace = 1) : ∃ R : FrameRep H Λ, R.F = F := by
+  obtain ⟨D, ⟨hD, hDF⟩, -⟩ := existsUnique_dual F hF hli hspan
+  exact ⟨⟨⟨F, D⟩, hF, hD, hspan, htr, hDF⟩, rfl⟩
 
 /-! ### Lemma 2: unitaries are represented by permutations -/
+
+omit [Fintype H] in
+/-- A nonnegative square matrix with a nonnegative two-sided inverse and unit column sums is a
+permutation matrix. -/
+theorem exists_perm_of_nonneg {A B : Λ → Λ → ℝ} (hA : ∀ i j, 0 ≤ A i j)
+    (hB : ∀ i j, 0 ≤ B i j)
+    (hBA : ∀ m l, ∑ k, B m k * A k l = if m = l then 1 else 0)
+    (hAB : ∀ m l, ∑ k, A m k * B k l = if m = l then 1 else 0)
+    (hcol : ∀ l, ∑ l', A l' l = 1) :
+    ∃ σ : Equiv.Perm Λ, ∀ l' l, A l' l = if σ l' = l then 1 else 0 := by
+  classical
+  have hex : ∀ l', ∃ k, 0 < A l' k ∧ 0 < B k l' := by
+    intro l'
+    have h1 := hAB l' l'
+    simp only [↓reduceIte] at h1
+    obtain ⟨k, -, hk⟩ := Finset.exists_lt_of_sum_lt (s := Finset.univ) (f := fun _ => (0 : ℝ))
+      (g := fun k => A l' k * B k l') (by simp [h1])
+    refine ⟨k, lt_of_le_of_ne (hA _ _) ?_, lt_of_le_of_ne (hB _ _) ?_⟩
+    · intro h; simp [← h] at hk
+    · intro h; simp [← h] at hk
+  choose σf hσA hσB using hex
+  have hsupp : ∀ l' k, k ≠ σf l' → A l' k = 0 := by
+    intro l' k hk
+    have h1 := hBA (σf l') k
+    simp only [Ne.symm hk, ↓reduceIte] at h1
+    have h2 := (Finset.sum_eq_zero_iff_of_nonneg (fun j _ => mul_nonneg (hB _ _) (hA _ _))).1 h1
+      l' (Finset.mem_univ _)
+    rcases mul_eq_zero.1 h2 with h | h
+    · exact absurd h (hσB l').ne'
+    · exact h
+  have hinj : Function.Injective σf := by
+    intro l1 l2 h
+    by_contra hne
+    have h1 := hAB l1 l2
+    simp only [hne, ↓reduceIte] at h1
+    have h2 := (Finset.sum_eq_zero_iff_of_nonneg (fun j _ => mul_nonneg (hA _ _) (hB _ _))).1 h1
+      (σf l1) (Finset.mem_univ _)
+    rw [h] at h2
+    rcases mul_eq_zero.1 h2 with h3 | h3
+    · rw [← h] at h3; exact (hσA l1).ne' h3
+    · exact (hσB l2).ne' h3
+  refine ⟨Equiv.ofBijective σf (Finite.injective_iff_bijective.1 hinj), fun l' l => ?_⟩
+  simp only [Equiv.ofBijective_apply]
+  split_ifs with h
+  · subst h
+    have h1 := hcol (σf l')
+    rwa [Finset.sum_eq_single l' (fun b _ hb => hsupp b _ fun h => hb (hinj h).symm)
+      (fun h => absurd (Finset.mem_univ _) h)] at h1
+  · exact hsupp l' l (Ne.symm h)
+
+/-- The representation of a composite map is the matrix product of the representations, provided
+the first map preserves Hermitian operators. -/
+theorem transRep_comp (R : FrameRep H Λ) (Φ Ψ : Matrix H H ℂ →ₗ[ℂ] Matrix H H ℂ)
+    (hΨ : ∀ M : Matrix H H ℂ, M.IsHermitian → (Ψ M).IsHermitian) (m l : Λ) :
+    R.transRep (Φ ∘ₗ Ψ) m l = ∑ k, R.transRep Φ m k * R.transRep Ψ k l := by
+  unfold Frame.transRep
+  rw [LinearMap.comp_apply]
+  conv_lhs => rw [R.eq_sum_trace_D_mul_smul_F (Ψ (R.F l))]
+  rw [map_sum, Matrix.mul_sum, trace_sum, Complex.re_sum]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  rw [map_smul, Matrix.mul_smul, trace_smul, smul_eq_mul,
+    ← ofReal_re_trace_mul (R.D_isHermitian k) (hΨ _ (R.F_isHermitian l)), Complex.re_ofReal_mul,
+    mul_comm, Complex.ofReal_re]
+
+omit [Fintype Λ] in
+theorem transRep_id (R : FrameRep H Λ) (m l : Λ) :
+    R.transRep LinearMap.id m l = if m = l then 1 else 0 := by
+  unfold Frame.transRep
+  rw [LinearMap.id_apply, R.trace_D_mul_F]
+  split_ifs with h1 h2 h2 <;> simp_all
+
+theorem superop_isHermitian (U M : Matrix H H ℂ) (hM : M.IsHermitian) :
+    (superop U M).IsHermitian := isHermitian_mul_mul_conjTranspose U hM
+
+theorem sum_transRep_superop_mul (R : FrameRep H Λ) [DecidableEq H] {U : Matrix H H ℂ}
+    (hU : U ∈ unitaryGroup H ℂ) (m l : Λ) :
+    ∑ k, R.transRep (superop Uᴴ) m k * R.transRep (superop U) k l = if m = l then 1 else 0 := by
+  rw [← transRep_comp R _ _ (superop_isHermitian U), ← superop_mul,
+    ← Matrix.star_eq_conjTranspose, (Matrix.mem_unitaryGroup_iff').1 hU, superop_one,
+    transRep_id]
 
 /-- **Lemma 2.** A nonnegative and diagram-preserving quasiprobability representation of a
 unitary superoperator `𝒰` is a permutation: if both `𝒰` and `𝒰†` are represented
@@ -353,7 +460,15 @@ theorem transRep_superop_eq_perm (R : FrameRep H Λ) [DecidableEq H] {U : Matrix
     (hU : U ∈ unitaryGroup H ℂ) (h : ∀ l' l, 0 ≤ R.transRep (superop U) l' l)
     (h' : ∀ l' l, 0 ≤ R.transRep (superop Uᴴ) l' l) :
     ∃ σ : Equiv.Perm Λ, ∀ l' l, R.transRep (superop U) l' l = if σ l' = l then 1 else 0 := by
-  sorry
+  have hU' : Uᴴ ∈ unitaryGroup H ℂ := by
+    rw [Matrix.mem_unitaryGroup_iff', Matrix.star_eq_conjTranspose, conjTranspose_conjTranspose,
+      ← Matrix.star_eq_conjTranspose]
+    exact Matrix.mem_unitaryGroup_iff.1 hU
+  refine exists_perm_of_nonneg h h' (R.sum_transRep_superop_mul hU) ?_
+    (R.sum_transRep_superop hU)
+  intro m l
+  have := R.sum_transRep_superop_mul hU' m l
+  rwa [conjTranspose_conjTranspose] at this
 
 /-- **Lemma 2**, restated in terms of the frame: a unitary represented nonnegatively (together
 with its inverse) permutes the frame operators. -/
@@ -361,7 +476,19 @@ theorem superop_F_eq_F_perm (R : FrameRep H Λ) [DecidableEq H] {U : Matrix H H 
     (hU : U ∈ unitaryGroup H ℂ) (h : ∀ l' l, 0 ≤ R.transRep (superop U) l' l)
     (h' : ∀ l' l, 0 ≤ R.transRep (superop Uᴴ) l' l) :
     ∃ σ : Equiv.Perm Λ, ∀ l, U * R.F l * Uᴴ = R.F (σ l) := by
-  sorry
+  obtain ⟨σ, hσ⟩ := R.transRep_superop_eq_perm hU h h'
+  refine ⟨σ.symm, fun l => ?_⟩
+  have hM : (U * R.F l * Uᴴ).IsHermitian := superop_isHermitian U _ (R.F_isHermitian l)
+  rw [R.eq_sum_trace_D_mul_smul_F (U * R.F l * Uᴴ)]
+  have e : ∀ l', (R.D l' * (U * R.F l * Uᴴ)).trace = if l' = σ.symm l then 1 else 0 := by
+    intro l'
+    rw [← ofReal_re_trace_mul (R.D_isHermitian l') hM]
+    have := hσ l' l
+    unfold Frame.transRep at this
+    rw [superop_apply] at this
+    rw [this]
+    by_cases hl : σ l' = l <;> simp [hl, Equiv.eq_symm_apply]
+  simp_rw [e, ite_smul, one_smul, zero_smul, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
 
 end FrameRep
 

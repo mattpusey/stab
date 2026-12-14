@@ -108,22 +108,212 @@ def stabilizerSubtheory : Subtheory H := (stabilizerTheory W).subtheory .S
 
 variable {W}
 
+omit [DecidableEq H] in
+theorem matrix_ext_mulVec {A B : Matrix H H ℂ} (h : ∀ v, A *ᵥ v = B *ᵥ v) : A = B :=
+  Matrix.mulVec_injective (funext h)
+
+namespace IsEigenProj
+
+omit [DecidableEq H]
+variable {M : Matrix H H ℂ} {c : ℂ} {P : Matrix H H ℂ}
+
+theorem mulVec_idem (hP : IsEigenProj M c P) (ψ : H → ℂ) : P *ᵥ (P *ᵥ ψ) = P *ᵥ ψ := by
+  rw [Matrix.mulVec_mulVec, hP.mul_self]
+
+theorem mul_eq_smul (hP : IsEigenProj M c P) : M * P = c • P := by
+  apply matrix_ext_mulVec; intro v
+  rw [← Matrix.mulVec_mulVec, smul_mulVec]
+  exact (hP.mulVec_eq_iff _).1 (hP.mulVec_idem v)
+
+theorem conjTranspose_eq (hP : IsEigenProj M c P) : Pᴴ = P := hP.isHermitian
+
+theorem mul_conjTranspose_eq_smul (hP : IsEigenProj M c P) : P * Mᴴ = star c • P := by
+  have := congrArg conjTranspose hP.mul_eq_smul
+  rwa [conjTranspose_mul, conjTranspose_smul, hP.conjTranspose_eq] at this
+
+/-- If `Q` fixes every vector fixed by `P`, then `Q * P = P`. -/
+theorem mul_eq_of_range_le {Q : Matrix H H ℂ} (hP : IsEigenProj M c P)
+    (h : ∀ ψ, P *ᵥ ψ = ψ → Q *ᵥ ψ = ψ) : Q * P = P := by
+  apply matrix_ext_mulVec; intro v
+  rw [← Matrix.mulVec_mulVec]; exact h _ (hP.mulVec_idem v)
+
+theorem eq_of_mulVec_iff {M' : Matrix H H ℂ} {c' : ℂ} {Q : Matrix H H ℂ}
+    (hP : IsEigenProj M c P) (hQ : IsEigenProj M' c' Q)
+    (h : ∀ ψ, P *ᵥ ψ = ψ ↔ Q *ᵥ ψ = ψ) : P = Q := by
+  have h1 : P * Q = Q := hQ.mul_eq_of_range_le fun ψ => (h ψ).2
+  have h2 : Q * P = P := hP.mul_eq_of_range_le fun ψ => (h ψ).1
+  calc P = Pᴴ := hP.conjTranspose_eq.symm
+    _ = (Q * P)ᴴ := by rw [h2]
+    _ = P * Q := by rw [conjTranspose_mul, hP.conjTranspose_eq, hQ.conjTranspose_eq]
+    _ = Q := h1
+
+/-- If `A` and `Aᴴ` both commute with `M`, then `A` commutes with the eigenprojectors of `M`. -/
+theorem commute_of_commute (hP : IsEigenProj M c P) {A : Matrix H H ℂ}
+    (hA : Commute A M) (hA' : Commute Aᴴ M) : Commute A P := by
+  have key : ∀ B : Matrix H H ℂ, Commute B M → P * B * P = B * P := by
+    intro B hB
+    apply matrix_ext_mulVec; intro v
+    rw [← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec]
+    apply (hP.mulVec_eq_iff _).2
+    have hv : M *ᵥ (P *ᵥ v) = c • (P *ᵥ v) := (hP.mulVec_eq_iff _).1 (hP.mulVec_idem v)
+    rw [Matrix.mulVec_mulVec, ← hB.eq, ← Matrix.mulVec_mulVec, hv, mulVec_smul]
+  have h1 := key A hA
+  have h2 := congrArg conjTranspose (key Aᴴ hA')
+  simp only [conjTranspose_mul, conjTranspose_conjTranspose, hP.conjTranspose_eq] at h2
+  show A * P = P * A
+  calc A * P = P * A * P := h1.symm
+    _ = P * A := by rw [Matrix.mul_assoc]; exact h2
+
+end IsEigenProj
+
+theorem commute_conjTranspose_of_unitary {A M : Matrix H H ℂ} (hA : A ∈ unitaryGroup H ℂ)
+    (h : Commute A M) : Commute Aᴴ M := by
+  have h1 : Aᴴ * A = 1 := Matrix.mem_unitaryGroup_iff'.1 hA
+  have h2 : A * Aᴴ = 1 := Matrix.mem_unitaryGroup_iff.1 hA
+  show Aᴴ * M = M * Aᴴ
+  calc Aᴴ * M = Aᴴ * M * (A * Aᴴ) := by rw [h2, Matrix.mul_one]
+    _ = Aᴴ * (A * M) * Aᴴ := by rw [h.eq]; simp only [Matrix.mul_assoc]
+    _ = M * Aᴴ := by rw [← Matrix.mul_assoc, h1, Matrix.one_mul]
+
+
+/-- Existence of the orthogonal projector onto an eigenspace. -/
+theorem exists_isEigenProj (M : Matrix H H ℂ) (c : ℂ) : ∃ P, IsEigenProj M c P := by
+  let K : Submodule ℂ (EuclideanSpace ℂ H) := LinearMap.ker (toEuclideanLin (M - c • 1))
+  let P : Matrix H H ℂ := toEuclideanLin.symm (K.starProjection : EuclideanSpace ℂ H →ₗ[ℂ] _)
+  have hP : toEuclideanLin P = (K.starProjection : EuclideanSpace ℂ H →ₗ[ℂ] _) := by simp [P]
+  have key : ∀ ψ : H → ℂ, P *ᵥ ψ = WithLp.ofLp (K.starProjection (WithLp.toLp 2 ψ)) := by
+    intro ψ
+    have := congrArg (fun f => WithLp.ofLp (f (WithLp.toLp 2 ψ))) hP
+    simpa [Matrix.toLpLin_apply] using this
+  refine ⟨P, ?_, ?_, ?_⟩
+  · rw [← isSymmetric_toEuclideanLin_iff, hP]; exact K.starProjection_isSymmetric
+  · apply toEuclideanLin.injective
+    rw [toLpLin_mul_same, hP]
+    ext v : 1
+    simp only [LinearMap.coe_comp, ContinuousLinearMap.coe_coe, Function.comp_apply]
+    exact Submodule.starProjection_eq_self_iff.mpr (K.starProjection_apply_mem v)
+  · intro ψ
+    rw [key]
+    constructor
+    · intro h
+      have h2 : WithLp.toLp 2 ψ ∈ K := by
+        have e : WithLp.toLp 2 ψ = K.starProjection (WithLp.toLp 2 ψ) := by
+          conv_lhs => rw [← h]
+        rw [e]; exact K.starProjection_apply_mem _
+      simp only [K, LinearMap.mem_ker, Matrix.toLpLin_apply, sub_mulVec, 
+        smul_mulVec, one_mulVec] at h2
+      rw [← sub_eq_zero]; exact (WithLp.toLp_injective 2) (by simpa using h2)
+    · intro h
+      have h2 : WithLp.toLp 2 ψ ∈ K := by
+        simp only [K, LinearMap.mem_ker, Matrix.toLpLin_apply, sub_mulVec, 
+          smul_mulVec, one_mulVec, h, sub_self]
+        rfl
+      rw [Submodule.starProjection_eq_self_iff.mpr h2]
+
+
+/-- An eigenvalue is a root of the characteristic polynomial. -/
+theorem mem_roots_charpoly {M : Matrix H H ℂ} {c : ℂ} {v : H → ℂ} (hv : v ≠ 0)
+    (h : M *ᵥ v = c • v) : c ∈ M.charpoly.roots := by
+  rw [Polynomial.mem_roots M.charpoly_monic.ne_zero, ← Matrix.mem_spectrum_iff_isRoot_charpoly,
+    spectrum.mem_iff, Matrix.isUnit_iff_isUnit_det, isUnit_iff_ne_zero, not_not,
+    ← Matrix.exists_mulVec_eq_zero_iff]
+  refine ⟨v, hv, ?_⟩
+  rw [Algebra.algebraMap_eq_smul_one, sub_mulVec, smul_mulVec, one_mulVec, h, sub_self]
+
+/-- Eigenprojectors of a unitary for distinct eigenvalues are orthogonal. -/
+theorem IsEigenProj.mul_eq_zero_of_ne {M : Matrix H H ℂ} (hM : M ∈ unitaryGroup H ℂ)
+    {c c' : ℂ} {P Q : Matrix H H ℂ} (hP : IsEigenProj M c P) (hQ : IsEigenProj M c' Q)
+    (hc : c ≠ c') : P * Q = 0 := by
+  have hMM : Mᴴ * M = 1 := Matrix.mem_unitaryGroup_iff'.1 hM
+  have e1 : P * Q = (star c * c') • (P * Q) := by
+    calc P * Q = P * (Mᴴ * M) * Q := by rw [hMM, Matrix.mul_one]
+      _ = (P * Mᴴ) * (M * Q) := by simp only [Matrix.mul_assoc]
+      _ = _ := by rw [hP.mul_conjTranspose_eq_smul, hQ.mul_eq_smul, smul_mul_smul_comm]
+  by_cases hP0 : P = 0
+  · simp [hP0]
+  have e2 : P = (star c * c) • P := by
+    calc P = P * P := hP.mul_self.symm
+      _ = P * (Mᴴ * M) * P := by rw [hMM, Matrix.mul_one]
+      _ = (P * Mᴴ) * (M * P) := by simp only [Matrix.mul_assoc]
+      _ = _ := by rw [hP.mul_conjTranspose_eq_smul, hP.mul_eq_smul, smul_mul_smul_comm,
+          hP.mul_self]
+  have hcc : star c * c = 1 := by
+    by_contra hne
+    apply hP0
+    have : (1 - star c * c) • P = 0 := by rw [sub_smul, one_smul, ← e2, sub_self]
+    exact (smul_eq_zero.1 this).resolve_left (sub_ne_zero.2 (Ne.symm hne))
+  have hcc' : star c * c' ≠ 1 := by
+    intro h
+    apply hc
+    calc c = c * (star c * c') := by rw [h, mul_one]
+      _ = (star c * c) * c' := by ring
+      _ = c' := by rw [hcc, one_mul]
+  have : (1 - star c * c') • (P * Q) = 0 := by rw [sub_smul, one_smul, ← e1, sub_self]
+  exact (smul_eq_zero.1 this).resolve_left (sub_ne_zero.2 (Ne.symm hcc'))
+
+
 /-- The orthogonal projector onto an eigenspace exists and is unique. -/
 theorem existsUnique_isEigenProj (M : Matrix H H ℂ) (c : ℂ) : ∃! P, IsEigenProj M c P := by
-  sorry
+  obtain ⟨P, hP⟩ := exists_isEigenProj M c
+  exact ⟨P, hP, fun Q hQ => hQ.eq_of_mulVec_iff hP fun ψ =>
+    (hQ.mulVec_eq_iff ψ).trans (hP.mulVec_eq_iff ψ).symm⟩
 
 /-- Spectral decomposition of a unitary (used for Eq. (C7)): the eigenprojectors resolve the
 identity. -/
 theorem sum_eigenProj_eq_one {M : Matrix H H ℂ} (hM : M ∈ unitaryGroup H ℂ)
     {P : ℂ → Matrix H H ℂ} (hP : ∀ c, IsEigenProj M c (P c)) :
     ∑ c ∈ M.charpoly.roots.toFinset, P c = 1 := by
-  sorry
+  set Q := ∑ c ∈ M.charpoly.roots.toFinset, P c with hQdef
+  have hMc : Commute Mᴴ M := commute_conjTranspose_of_unitary hM (Commute.refl M)
+  have hPc : ∀ c, Commute M (P c) := fun c => (hP c).commute_of_commute (Commute.refl M) hMc
+  have hQc : Commute M Q := Commute.sum_right _ _ _ fun c _ => hPc c
+  -- Q fixes the eigenvectors
+  have hQP : ∀ c ∈ M.charpoly.roots.toFinset, Q * P c = P c := by
+    intro c hc
+    rw [hQdef, Finset.sum_mul, Finset.sum_eq_single c]
+    · exact (hP c).mul_self
+    · intro c' _ hne; exact (hP c').mul_eq_zero_of_ne hM (hP c) hne
+    · intro h; exact absurd hc h
+  have hQQ : Q * Q = Q := by
+    conv_lhs => rw [hQdef]
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl hQP
+  let K : Submodule ℂ (H → ℂ) := LinearMap.ker (Matrix.toLin' Q)
+  have hK : ∀ v ∈ K, Matrix.toLin' M v ∈ K := by
+    intro v hv
+    simp only [K, LinearMap.mem_ker, Matrix.toLin'_apply] at hv ⊢
+    rw [Matrix.mulVec_mulVec, ← hQc.eq, ← Matrix.mulVec_mulVec, hv, mulVec_zero]
+  by_cases hbot : K = ⊥
+  · apply matrix_ext_mulVec; intro v
+    have : Q *ᵥ v - v ∈ K := by
+      simp only [K, LinearMap.mem_ker, Matrix.toLin'_apply, mulVec_sub, mulVec_mulVec, hQQ,
+        sub_self]
+    rw [hbot, Submodule.mem_bot, sub_eq_zero] at this
+    rw [this, one_mulVec]
+  exfalso
+  have : Nontrivial K := Submodule.nontrivial_iff_ne_bot.2 hbot
+  obtain ⟨c, hc⟩ := Module.End.exists_eigenvalue ((Matrix.toLin' M).restrict hK)
+  obtain ⟨w, hw⟩ := hc.exists_hasEigenvector
+  have hw0 : (w : H → ℂ) ≠ 0 := by simpa using hw.2
+  have hMw : M *ᵥ (w : H → ℂ) = c • (w : H → ℂ) := by
+    have := congrArg Subtype.val (hw.apply_eq_smul)
+    simpa using this
+  have hcr : c ∈ M.charpoly.roots.toFinset := Multiset.mem_toFinset.2 (mem_roots_charpoly hw0 hMw)
+  have hPw : P c *ᵥ (w : H → ℂ) = w := ((hP c).mulVec_eq_iff _).2 hMw
+  have hQw : Q *ᵥ (w : H → ℂ) = w := by
+    rw [← hPw, mulVec_mulVec, hQP c hcr]
+  have : Q *ᵥ (w : H → ℂ) = 0 := by
+    have := w.2; simp only [K, LinearMap.mem_ker, Matrix.toLin'_apply] at this; exact this
+  exact hw0 (hQw.symm.trans this)
 
 /-- Spectral decomposition of a unitary (used for Eq. (C7)), `M = ∑ c, c • P c`. -/
 theorem sum_smul_eigenProj_eq {M : Matrix H H ℂ} (hM : M ∈ unitaryGroup H ℂ)
     {P : ℂ → Matrix H H ℂ} (hP : ∀ c, IsEigenProj M c (P c)) :
     ∑ c ∈ M.charpoly.roots.toFinset, c • P c = M := by
-  sorry
+  calc ∑ c ∈ M.charpoly.roots.toFinset, c • P c
+      = ∑ c ∈ M.charpoly.roots.toFinset, M * P c :=
+        Finset.sum_congr rfl fun c _ => ((hP c).mul_eq_smul).symm
+    _ = M := by rw [← Finset.mul_sum, sum_eigenProj_eq_one hM hP, Matrix.mul_one]
 
 theorem IsClifford.one : IsClifford W (1 : Matrix H H ℂ) := by
   sorry
