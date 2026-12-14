@@ -378,9 +378,134 @@ theorem clifford_inCone (hd : Odd d) {U : QuditOp d}
   ring
 
 
+theorem trace_mul_vecMulVec {n : Type*} [Fintype n] (M : Matrix n n ℂ) (u v : n → ℂ) :
+    (M * vecMulVec u v).trace = v ⬝ᵥ (M *ᵥ u) := by
+  simp only [Matrix.trace, Matrix.diag, Matrix.mul_apply, vecMulVec_apply, dotProduct, mulVec,
+    Finset.mul_sum]
+  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
+  ring
+
+theorem dotProduct_unitary {n : Type*} [Fintype n] [DecidableEq n] {M : Matrix n n ℂ} (hM : Mᴴ * M = 1)
+    (u v : n → ℂ) : star (M *ᵥ u) ⬝ᵥ (M *ᵥ v) = star u ⬝ᵥ v := by
+  rw [Matrix.star_mulVec, ← Matrix.dotProduct_mulVec, Matrix.mulVec_mulVec, hM,
+    Matrix.one_mulVec]
+
+theorem W_conjTranspose_mul_self (a : PhaseSpace d) : (W a)ᴴ * W a = 1 := by
+  have := W_mem_unitaryGroup a
+  rw [Matrix.mem_unitaryGroup_iff'] at this
+  simpa [Matrix.star_eq_conjTranspose] using this
+
 theorem prep_inCone (hd : Odd d) {ρ : QuditOp d}
     (hρ : IsPureStabilizerState (W : PhaseSpace d → QuditOp d) ρ) : InCone phasePoint ρ := by
-  sorry
+  classical
+  obtain ⟨ψ, S₀, c, hnorm, rfl, huniq⟩ := hρ
+  set g : PhaseSpace d → ℂ := fun b => star ψ ⬝ᵥ (grossW b *ᵥ ψ) with hg
+  have hψ0 : ψ ≠ 0 := by rintro rfl; simp at hnorm
+  have hS₀ : ∀ a ∈ S₀, W a *ᵥ ψ = c a • ψ :=
+    (huniq ψ).mpr ⟨1, by simp⟩
+  have hc : ∀ a ∈ S₀, star (c a) * c a = 1 := by
+    intro a ha
+    have := dotProduct_unitary (W_conjTranspose_mul_self a) ψ ψ
+    rw [hS₀ a ha, hnorm, star_smul, smul_dotProduct, dotProduct_smul, smul_eq_mul, smul_eq_mul,
+      hnorm, mul_one] at this
+    exact this
+  -- outside the stabilizer, the expectation values vanish
+  have hout : ∀ b, (¬ ∃ z : ℂ, grossW b *ᵥ ψ = z • ψ) → g b = 0 := by
+    intro b hb
+    have : ¬ ∀ a ∈ S₀, W a *ᵥ (grossW b *ᵥ ψ) = c a • (grossW b *ᵥ ψ) := by
+      rw [huniq]; rintro ⟨z, hz⟩; exact hb ⟨z, hz⟩
+    push Not at this
+    obtain ⟨a, ha, hne⟩ := this
+    have hcomm : W a *ᵥ (grossW b *ᵥ ψ) = (ω (symp a b) * c a) • (grossW b *ᵥ ψ) := by
+      rw [Matrix.mulVec_mulVec, W_mul_grossW, Matrix.smul_mulVec, ← Matrix.mulVec_mulVec,
+        hS₀ a ha, Matrix.mulVec_smul, smul_smul]
+    have hω : ω (symp a b) ≠ 1 := by
+      intro h; rw [h, one_mul] at hcomm; exact hne hcomm
+    have := dotProduct_unitary (W_conjTranspose_mul_self a) ψ (grossW b *ᵥ ψ)
+    rw [hcomm, hS₀ a ha, star_smul, smul_dotProduct, dotProduct_smul, smul_eq_mul,
+      smul_eq_mul] at this
+    have h2 : (ω (symp a b) - 1) * g b = 0 := by
+      simp only [hg]
+      linear_combination this - (ω (symp a b) * (star ψ ⬝ᵥ (grossW b *ᵥ ψ))) * hc a ha
+    exact (mul_eq_zero.mp h2).resolve_left (sub_ne_zero.mpr hω)
+  -- inside the stabilizer
+  have hin : ∀ b (z : ℂ), grossW b *ᵥ ψ = z • ψ → grossW b *ᵥ ψ = g b • ψ := by
+    intro b z hz
+    have : g b = z := by simp only [hg, hz, dotProduct_smul, hnorm, smul_eq_mul, mul_one]
+    rw [this]; exact hz
+  have hinv : ∀ b, grossW (-b) * grossW b = 1 := fun b => by
+    simpa using grossW_mul_grossW_neg hd (-b)
+  have hne : ∀ b (z : ℂ), grossW b *ᵥ ψ = z • ψ → g b ≠ 0 := by
+    intro b z hz h0
+    have h1 := hin b z hz
+    rw [h0, zero_smul] at h1
+    apply hψ0
+    have : grossW (-b) *ᵥ (grossW b *ᵥ ψ) = ψ := by
+      rw [Matrix.mulVec_mulVec, hinv, Matrix.one_mulVec]
+    rw [← this, h1, Matrix.mulVec_zero]
+  have hGadd : ∀ b b' : PhaseSpace d, grossW (b + b') = ω (-(2⁻¹ * symp b b')) • (grossW b * grossW b') := by
+    intro b b'
+    rw [grossW_mul hd, smul_smul, ← AddChar.map_add_eq_mul, neg_add_cancel,
+      AddChar.map_zero_eq_one, one_smul]
+  set Mset := Finset.univ.filter (fun b : PhaseSpace d => ∃ z : ℂ, grossW b *ᵥ ψ = z • ψ)
+    with hMset
+  have hmem : ∀ b, b ∈ Mset ↔ ∃ z : ℂ, grossW b *ᵥ ψ = z • ψ := fun b => by simp [hMset]
+  have hadd : ∀ b ∈ Mset, ∀ b' ∈ Mset,
+      grossW (b + b') *ᵥ ψ = (ω (-(2⁻¹ * symp b b')) * (g b' * g b)) • ψ := by
+    intro b hb b' hb'
+    obtain ⟨z, hz⟩ := (hmem b).mp hb
+    obtain ⟨z', hz'⟩ := (hmem b').mp hb'
+    rw [hGadd, Matrix.smul_mulVec, ← Matrix.mulVec_mulVec, hin b' z' hz', Matrix.mulVec_smul,
+      hin b z hz, smul_smul, smul_smul, mul_assoc]
+  have hclosed : ∀ b ∈ Mset, ∀ b' ∈ Mset, b + b' ∈ Mset := fun b hb b' hb' =>
+    (hmem _).mpr ⟨_, hadd b hb b' hb'⟩
+  have hgadd : ∀ b ∈ Mset, ∀ b' ∈ Mset, g (b + b') = ω (-(2⁻¹ * symp b b')) * (g b' * g b) := by
+    intro b hb b' hb'
+    simp only [hg]
+    rw [hadd b hb b' hb', dotProduct_smul, hnorm, smul_eq_mul, mul_one]
+  have hmult : ∀ b ∈ Mset, ∀ b' ∈ Mset, g (b + b') = g b * g b' := by
+    intro b hb b' hb'
+    have e1 := hgadd b hb b' hb'
+    have e2 := hgadd b' hb' b hb
+    rw [add_comm b' b] at e2
+    have hs : symp b' b = - symp b b' := by unfold symp; ring
+    rw [hs] at e2
+    obtain ⟨z, hz⟩ := (hmem b).mp hb
+    obtain ⟨z', hz'⟩ := (hmem b').mp hb'
+    have hP : g b' * g b ≠ 0 := mul_ne_zero (hne b' z' hz') (hne b z hz)
+    have h3 : ω (-(2⁻¹ * symp b b')) = ω (-(2⁻¹ * -symp b b')) := by
+      apply mul_right_cancel₀ hP
+      linear_combination e2 - e1
+    have h4 : ω (symp b b') = 1 := by
+      rw [← ω_two_inv_sq hd]
+      have := ω_mul_ω_neg (2⁻¹ * symp b b')
+      rw [h3, show -(2⁻¹ * -symp b b') = 2⁻¹ * symp b b' by ring] at this
+      exact this
+    rw [ω_eq_one_iff] at h4
+    rw [e1, h4]; simp; ring
+  -- the Wigner function is a character sum over the stabilizer
+  refine inCone_phasePoint_of hd fun m => ?_
+  rw [phasePoint_eq_sum hd, Matrix.smul_mul, Matrix.sum_mul, Matrix.trace_smul, Matrix.trace_sum]
+  simp only [Matrix.smul_mul, Matrix.trace_smul, trace_mul_vecMulVec, smul_eq_mul]
+  have hsum : ∑ b : PhaseSpace d, ω (-symp m b) * (star ψ ⬝ᵥ (grossW (-b) *ᵥ ψ)) =
+      ∑ b ∈ Mset, ω (symp m b) * g b := by
+    rw [← Equiv.sum_comp (Equiv.neg (PhaseSpace d))]
+    have hsn : ∀ b : PhaseSpace d, symp m (-b) = - symp m b := fun b => by
+      simp only [symp, Prod.fst_neg, Prod.snd_neg]; ring
+    simp only [Equiv.neg_apply, neg_neg, hsn]
+    rw [Finset.sum_filter]
+    refine Finset.sum_congr rfl fun b _ => ?_
+    split_ifs with h
+    · rfl
+    · have := hout b h
+      simp only [hg] at this
+      rw [this, mul_zero]
+  rw [hsum]
+  obtain ⟨r, hr, hr'⟩ := sum_mult_nonneg Mset hclosed (fun b => ω (symp m b) * g b)
+    (fun x hx y hy => by
+      simp only [symp_add_right, AddChar.map_add_eq_mul, hmult x hx y hy]; ring)
+  refine ⟨(d : ℝ)⁻¹ * r, mul_nonneg (by positivity) hr, ?_⟩
+  rw [hr']; push_cast; ring
 
 theorem measure_inCone (hd : Odd d) {a : PhaseSpace d} {c : ℂ} {P : QuditOp d}
     (hP : IsEigenProj (W a) c P) (l : PhaseSpace d) :
