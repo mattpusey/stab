@@ -441,6 +441,42 @@ theorem exists_eq_vecMulVec_of_trace_eq_one {P : Matrix H H ℂ} (hH : P.IsHermi
     rw [← trace_conjTranspose_mul_self_eq_zero_iff, hQH, hQQ, hQtr]
   exact (sub_eq_zero.1 this)
 
+omit [DecidableEq H] in
+/-- A Hermitian matrix which is a complex combination of Hermitian matrices `A i c` is a real
+combination of them; in particular it lies in any real span containing them. -/
+theorem mem_span_real_of_isHermitian_eq_sum {T : Set (Matrix H H ℂ)} {ι : Type*} [Fintype ι]
+    (t : ι → Finset ℂ) (A : ι → ℂ → Matrix H H ℂ) (z : ι → ℂ → ℂ)
+    (hA : ∀ i c, (A i c).IsHermitian) (hT : ∀ i c, A i c ∈ Submodule.span ℝ T)
+    {M : Matrix H H ℂ} (hM : M.IsHermitian) (hMs : M = ∑ i, ∑ c ∈ t i, z i c • A i c) :
+    M ∈ Submodule.span ℝ T := by
+  have h2 : M = ∑ i, ∑ c ∈ t i, star (z i c) • A i c := by
+    conv_lhs => rw [← hM.eq, hMs]
+    simp [conjTranspose_sum, conjTranspose_smul, (hA _ _).eq]
+  have h3 : M = ∑ i, ∑ c ∈ t i, (z i c).re • A i c := by
+    have e : (2 : ℂ) • M = (2 : ℂ) • ∑ i, ∑ c ∈ t i, (z i c).re • A i c := by
+      calc (2 : ℂ) • M = M + M := two_smul ℂ M
+        _ = (∑ i, ∑ c ∈ t i, z i c • A i c) + ∑ i, ∑ c ∈ t i, star (z i c) • A i c := by
+          rw [← hMs, ← h2]
+        _ = ∑ i, ∑ c ∈ t i, (z i c + star (z i c)) • A i c := by
+          rw [← Finset.sum_add_distrib]
+          refine Finset.sum_congr rfl fun i _ => ?_
+          rw [← Finset.sum_add_distrib]
+          exact Finset.sum_congr rfl fun c _ => (add_smul _ _ _).symm
+        _ = (2 : ℂ) • ∑ i, ∑ c ∈ t i, (z i c).re • A i c := by
+          rw [Finset.smul_sum]
+          refine Finset.sum_congr rfl fun i _ => ?_
+          rw [Finset.smul_sum]
+          refine Finset.sum_congr rfl fun c _ => ?_
+          rw [RCLike.real_smul_eq_coe_smul (K := ℂ), smul_smul]
+          congr 1
+          rw [Complex.star_def, Complex.add_conj, mul_comm]
+          simp only [Complex.ofReal_mul, Complex.ofReal_ofNat]
+          exact mul_comm _ _
+    exact smul_right_injective _ (two_ne_zero) e
+  rw [h3]
+  exact Submodule.sum_mem _ fun i _ => Submodule.sum_mem _ fun c _ =>
+    Submodule.smul_mem _ _ (hT i c)
+
 end Generic
 
 /-! ### The stabilizer subtheory of a single qudit -/
@@ -505,7 +541,7 @@ theorem isPureStabilizerState_single (x : ZMod d) :
     simp only [Matrix.single_apply, vecMulVec_apply, Pi.star_apply, Pi.single_apply]
     by_cases hi : i = x <;> by_cases hj : j = x <;> simp [hi, hj, eq_comm (a := x)]
   · intro φ
-    simp only [Set.mem_singleton_iff, forall_eq, W_one_zero, Z, mulVec_diagonal]
+    simp only [Set.mem_singleton_iff, forall_eq, W_one_zero, Z]
     constructor
     · intro h
       refine ⟨φ x, funext fun y => ?_⟩
@@ -547,24 +583,182 @@ commuting Weyl operators is an effect of the stabilizer subtheory. -/
 theorem IsEigenProj.mul_mem_effects {a b : PhaseSpace d} {c c' : ℂ} {P Q : QuditOp d}
     (hab : Commute (W a) (W b)) (hP : IsEigenProj (W a) c P) (hQ : IsEigenProj (W b) c' Q) :
     P * Q ∈ (quditStabilizer d).effects := by
-  sorry
+  have hb : W b ∈ unitaryGroup (ZMod d) ℂ := W_mem_unitaryGroup b
+  have h1 : Commute (W b) P :=
+    hP.commute_of_commute hab.symm (commute_conjTranspose_of_unitary hb hab.symm)
+  have h2 : Commute P Q :=
+    hQ.commute_of_commute h1.symm (by rw [hP.conjTranspose_eq]; exact h1.symm)
+  show IsStabilizerProc _ (meas (P * Q) : Proc (Sys.space (ZMod d)) .S .I)
+  have e : (discard : Proc (Sys.space (ZMod d)) .S .I) ∘ₗ superop (P * Q) = meas (P * Q) := by
+    rw [discard_comp_superop, conjTranspose_mul, hP.conjTranspose_eq, hQ.conjTranspose_eq]
+    congr 1
+    calc Q * P * (P * Q) = Q * (P * P) * Q := by simp only [Matrix.mul_assoc]
+      _ = P * Q := by rw [hP.mul_self, ← h2.eq, Matrix.mul_assoc, hQ.mul_self]
+  rw [← e, superop_mul]
+  exact .comp .discard (.comp (.measure hP) (.measure hQ))
 
 /-- The effects of the stabilizer subtheory are exactly "transformation, then discard". -/
 theorem mem_effects_quditStabilizer_iff {E : QuditOp d} :
     E ∈ (quditStabilizer d).effects ↔
       ∃ Φ ∈ (quditStabilizer d).transformations, ∀ ρ, (E * ρ).trace = (Φ ρ).trace := by
-  sorry
+  constructor
+  · intro hE
+    refine ⟨(prep (Matrix.single 0 0 1) : Proc (Sys.space (ZMod d)) .I .S) ∘ₗ
+      (meas E : Proc (Sys.space (ZMod d)) .S .I),
+      IsStabilizerProc.comp (IsStabilizerProc.prep (isPureStabilizerState_single 0)) hE,
+      fun ρ => ?_⟩
+    rw [prep_comp_meas_apply, trace_smul]
+    simp
+  · rintro ⟨Φ, hΦ, h⟩
+    show IsStabilizerProc _ (meas E : Proc (Sys.space (ZMod d)) .S .I)
+    have e : (meas E : Proc (Sys.space (ZMod d)) .S .I) =
+        (discard : Proc (Sys.space (ZMod d)) .S .I) ∘ₗ Φ :=
+      LinearMap.ext fun ρ => by simp [h ρ]
+    rw [e]
+    exact .comp .discard hΦ
+
+theorem isEigenProj_W_zero_zero : IsEigenProj (W (0 : PhaseSpace d)) 0 0 :=
+  ⟨by simp [IsHermitian], by simp, fun ψ => by simp [eq_comm]⟩
+
+/-- On the trivial system, discarding is the identity. -/
+theorem discard_I_eq_id {H : Type*} [Fintype H] [DecidableEq H] :
+    (discard : Proc (Sys.space H) .I .I) = LinearMap.id := by
+  refine LinearMap.ext fun M => ?_
+  ext i j
+  cases i; cases j
+  simp [Matrix.trace]
+
+/-- On the trivial system, preparing the unit is the identity. -/
+theorem prep_one_I_eq_id {H : Type*} [Fintype H] [DecidableEq H] :
+    (prep 1 : Proc (Sys.space H) .I .I) = LinearMap.id := by
+  refine LinearMap.ext fun M => ?_
+  ext i j
+  cases i; cases j
+  simp [Matrix.trace]
+
+theorem isStabilizerProc_zero_S_S :
+    IsStabilizerProc (W : PhaseSpace d → QuditOp d) (0 : Proc (Sys.space (ZMod d)) .S .S) := by
+  have h := IsStabilizerProc.measure (W := (W : PhaseSpace d → QuditOp d)) isEigenProj_W_zero_zero
+  have e : superop (0 : QuditOp d) = 0 := LinearMap.ext fun M => by simp
+  rwa [e] at h
 
 /-- The single-qudit stabilizer subtheory satisfies the standing assumptions on the operational
 theory (it is closed under composition and mixtures, contains the zero processes and the
 deterministic effect, and its processes are Hermiticity-preserving). -/
 theorem quditStabilizerTheory_isGPT : (quditStabilizerTheory d).IsGPT := by
-  sorry
+  have hprep : IsStabilizerProc (W : PhaseSpace d → QuditOp d)
+      (prep (Matrix.single (0 : ZMod d) 0 1) : Proc (Sys.space (ZMod d)) .I .S) :=
+    .prep (isPureStabilizerState_single 0)
+  refine ⟨⟨inferInstanceAs (Unique PUnit)⟩, fun s => .id s, fun hg hf => .comp hg hf, ?_,
+    fun hp₀ hp₁ hf hg => .mix hp₀ hp₁ hf hg, ?_, ?_⟩
+  · intro s t
+    show IsStabilizerProc _ _
+    have h0 := isStabilizerProc_zero_S_S (d := d)
+    cases s <;> cases t
+    · have := IsStabilizerProc.comp .discard (IsStabilizerProc.comp h0 hprep)
+      simpa using this
+    · have := IsStabilizerProc.comp h0 hprep
+      simpa using this
+    · have := IsStabilizerProc.comp .discard h0
+      simpa using this
+    · exact h0
+  · intro s
+    show IsStabilizerProc _ _
+    cases s
+    · have := IsStabilizerProc.id (W := (W : PhaseSpace d → QuditOp d)) .I
+      rwa [← discard_I_eq_id] at this
+    · exact .discard
+  · intro s t f hf
+    change IsStabilizerProc _ f at hf
+    induction hf with
+    | prep hρ =>
+      intro M hM
+      obtain ⟨ψ, -, -, -, rfl, -⟩ := hρ
+      show (M.trace • vecMulVec ψ (star ψ))ᴴ = _
+      rw [conjTranspose_smul, ← trace_conjTranspose, hM.eq, conjTranspose_vecMulVec, star_star]
+      rfl
+    | clifford hU =>
+      intro M hM; exact isHermitian_mul_mul_conjTranspose _ hM
+    | measure hP =>
+      intro M hM; exact isHermitian_mul_mul_conjTranspose _ hM
+    | discard =>
+      intro M hM
+      show (((1 : QuditOp d) * M).trace • (1 : Matrix PUnit PUnit ℂ))ᴴ = _
+      rw [conjTranspose_smul, Matrix.one_mul, ← trace_conjTranspose, hM.eq, conjTranspose_one]
+      simp
+    | id s => intro M hM; exact hM
+    | comp _ _ ihg ihf => intro M hM; exact ihg _ (ihf M hM)
+    | mix _ _ _ _ ihf ihg =>
+      intro M hM
+      simp only [LinearMap.add_apply, LinearMap.smul_apply]
+      refine IsHermitian.add ?_ ?_
+      · show (_ • _)ᴴ = _
+        rw [conjTranspose_smul, star_trivial, (ihf M hM).eq]
+      · show (_ • _)ᴴ = _
+        rw [conjTranspose_smul, star_trivial, (ihg M hM).eq]
 
 /-- The single-qudit stabilizer subtheory is full-dimensional: its states span the Hermitian
 operators (since the Weyl operators span, so do their eigenstates), and so do its effects. -/
 theorem quditStabilizerTheory_isFullDimensional : (quditStabilizerTheory d).IsFullDimensional := by
-  sorry
+  classical
+  let P : PhaseSpace d → ℂ → QuditOp d := fun a c =>
+    (existsUnique_isEigenProj (W a) c).exists.choose
+  have hP : ∀ a c, IsEigenProj (W a) c (P a c) := fun a c =>
+    (existsUnique_isEigenProj (W a) c).exists.choose_spec
+  have key : ∀ T : Set (QuditOp d), (∀ a c, P a c ∈ Submodule.span ℝ T) →
+      ∀ M : QuditOp d, M.IsHermitian → M ∈ Submodule.span ℝ T := by
+    intro T hT M hM
+    refine mem_span_real_of_isHermitian_eq_sum (fun a => (W a).charpoly.roots.toFinset) P
+      (fun a c => (d : ℂ)⁻¹ * (M * W a).trace * star c) (fun a c => (hP a c).isHermitian) hT hM ?_
+    conv_lhs => rw [eq_sum_trace_mul_W M]
+    rw [Finset.smul_sum]
+    refine Finset.sum_congr rfl fun a _ => ?_
+    have hWa : (W a)ᴴ = ∑ c ∈ (W a).charpoly.roots.toFinset, star c • P a c := by
+      conv_lhs => rw [← sum_smul_eigenProj_eq (W_mem_unitaryGroup a) (hP a)]
+      rw [conjTranspose_sum]
+      exact Finset.sum_congr rfl fun c _ => by rw [conjTranspose_smul, (hP a c).conjTranspose_eq]
+    rw [hWa, Finset.smul_sum, Finset.smul_sum]
+    refine Finset.sum_congr rfl fun c _ => ?_
+    rw [smul_smul, smul_smul, mul_assoc]
+  have hI : ∀ M : Matrix (Sys.space (ZMod d) .I) (Sys.space (ZMod d) .I) ℂ, M.IsHermitian →
+      M = (M PUnit.unit PUnit.unit).re • (1 : Matrix (Sys.space (ZMod d) .I)
+        (Sys.space (ZMod d) .I) ℂ) := by
+    intro M hM
+    ext i j
+    cases i; cases j
+    simp only [Matrix.smul_apply, Matrix.one_apply_eq]
+    rw [RCLike.real_smul_eq_coe_smul (K := ℂ), smul_eq_mul, mul_one]
+    exact (hM.coe_re_apply_self _).symm
+  refine ⟨fun s M hM => ?_, fun s M hM => ?_⟩
+  · cases s
+    · rw [hI M hM]
+      refine Submodule.smul_mem _ _ (Submodule.subset_span ?_)
+      show IsStabilizerProc _ (prep 1 : Proc (Sys.space (ZMod d)) .I .I)
+      rw [prep_one_I_eq_id]
+      exact .id _
+    · refine key _ (fun a c => ?_) M hM
+      have e : P a c = ∑ x, superop (P a c) (Matrix.single x x 1) := by
+        simp only [superop_apply]
+        rw [← Finset.sum_mul, ← Finset.mul_sum, sum_single_one, Matrix.mul_one,
+          (hP a c).conjTranspose_eq, (hP a c).mul_self]
+      rw [e]
+      refine Submodule.sum_mem _ fun x _ => Submodule.subset_span ?_
+      show IsStabilizerProc _
+        (prep (superop (P a c) (Matrix.single x x 1)) : Proc (Sys.space (ZMod d)) .I .S)
+      have e' : (prep (superop (P a c) (Matrix.single x x 1)) : Proc (Sys.space (ZMod d)) .I .S) =
+          superop (P a c) ∘ₗ prep (Matrix.single x x 1) :=
+        LinearMap.ext fun M => by
+          simp only [LinearMap.comp_apply, prep_apply, superop_apply, Matrix.mul_smul,
+            Matrix.smul_mul]
+      rw [e']
+      exact .comp (.measure (hP a c)) (.prep (isPureStabilizerState_single x))
+  · cases s
+    · rw [hI M hM]
+      refine Submodule.smul_mem _ _ (Submodule.subset_span ?_)
+      show IsStabilizerProc _ (meas 1 : Proc (Sys.space (ZMod d)) .I .I)
+      have := IsStabilizerProc.id (W := (W : PhaseSpace d → QuditOp d)) .I
+      rwa [← discard_I_eq_id] at this
+    · exact key _ (fun a c => Submodule.subset_span (hP a c).mem_effects) M hM
 
 end Qudit
 
