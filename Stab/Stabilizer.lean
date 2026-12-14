@@ -315,12 +315,38 @@ theorem sum_smul_eigenProj_eq {M : Matrix H H ℂ} (hM : M ∈ unitaryGroup H �
         Finset.sum_congr rfl fun c _ => ((hP c).mul_eq_smul).symm
     _ = M := by rw [← Finset.mul_sum, sum_eigenProj_eq_one hM hP, Matrix.mul_one]
 
-theorem IsClifford.one : IsClifford W (1 : Matrix H H ℂ) := by
-  sorry
+/-- Discarding after the superoperator with Kraus operator `K` is the effect `K† K`. -/
+theorem discard_comp_superop (K : Matrix H H ℂ) :
+    (discard : Proc (Sys.space H) .S .I) ∘ₗ superop K = meas (Kᴴ * K) := by
+  refine LinearMap.ext fun M => ?_
+  simp only [LinearMap.coe_comp, Function.comp_apply, superop_apply, meas_apply, Matrix.one_mul]
+  rw [trace_mul_comm, Matrix.mul_assoc]
+
+omit [DecidableEq H] in
+/-- A phase does not change a superoperator. -/
+theorem superop_smul_of_star_mul_self {z : ℂ} (hz : star z * z = 1) (K : Matrix H H ℂ) :
+    superop (z • K) = superop K := by
+  refine LinearMap.ext fun M => ?_
+  simp only [superop_apply, conjTranspose_smul, Matrix.smul_mul, Matrix.mul_smul, smul_smul]
+  rw [hz, one_smul]
+
+theorem superop_mem_of_isEigenProj {a : V} {c : ℂ} {P : Matrix H H ℂ}
+    (hP : IsEigenProj (W a) c P) : (discard : Proc (Sys.space H) .S .I) ∘ₗ superop P = meas P := by
+  rw [discard_comp_superop, hP.conjTranspose_eq, hP.mul_self]
+
+theorem IsClifford.one : IsClifford W (1 : Matrix H H ℂ) :=
+  ⟨one_mem _, fun a => ⟨a, 1, by simp⟩⟩
 
 theorem IsClifford.mul {U U' : Matrix H H ℂ} (hU : IsClifford W U) (hU' : IsClifford W U') :
     IsClifford W (U * U') := by
-  sorry
+  refine ⟨mul_mem hU.1 hU'.1, fun a => ?_⟩
+  obtain ⟨a', c, h⟩ := hU'.2 a
+  obtain ⟨a'', c', h'⟩ := hU.2 a'
+  refine ⟨a'', c * c', ?_⟩
+  calc U * U' * W a * (U * U')ᴴ = U * (U' * W a * U'ᴴ) * Uᴴ := by
+        simp only [conjTranspose_mul, Matrix.mul_assoc]
+    _ = (c * c') • W a'' := by
+        rw [h, Matrix.mul_smul, Matrix.smul_mul, h', smul_smul]
 
 /-- A process of the stabilizer subtheory from the trivial system is a state of it. -/
 theorem prep_mem_stabilizerTheory_iff {ρ : Matrix H H ℂ} :
@@ -341,7 +367,7 @@ theorem IsClifford.mem_transformations {U : Matrix H H ℂ} (hU : IsClifford W U
 theorem prep_comp_meas_apply (ρ E M : Matrix H H ℂ) :
     ((prep ρ : Proc (Sys.space H) .I .S) ∘ₗ (meas E : Proc (Sys.space H) .S .I)) M =
       (E * M).trace • ρ := by
-  sorry
+  simp [prep_apply, meas_apply]
 
 /-- "Measure a stabilizer effect, then prepare a stabilizer state" is a transformation of the
 stabilizer subtheory. -/
@@ -359,7 +385,61 @@ theorem one_mem_effects_stabilizerSubtheory :
 /-- The spectral projectors of the Weyl operators are effects of the stabilizer subtheory. -/
 theorem IsEigenProj.mem_effects {a : V} {c : ℂ} {P : Matrix H H ℂ}
     (hP : IsEigenProj (W a) c P) : P ∈ (stabilizerSubtheory W).effects := by
-  sorry
+  show IsStabilizerProc W (meas P : Proc (Sys.space H) .S .I)
+  rw [← superop_mem_of_isEigenProj hP]
+  exact IsStabilizerProc.comp IsStabilizerProc.discard (IsStabilizerProc.measure hP)
+
+open scoped ComplexOrder in
+omit [DecidableEq H] in
+/-- A Hermitian idempotent of trace one is a rank-one projector `|ψ⟩⟨ψ|`. -/
+theorem exists_eq_vecMulVec_of_trace_eq_one {P : Matrix H H ℂ} (hH : P.IsHermitian)
+    (hPP : P * P = P) (htr : P.trace = 1) :
+    ∃ ψ : H → ℂ, star ψ ⬝ᵥ ψ = 1 ∧ P *ᵥ ψ = ψ ∧ P = vecMulVec ψ (star ψ) := by
+  obtain ⟨j, -, hj⟩ : ∃ j ∈ Finset.univ, P j j ≠ 0 :=
+    Finset.exists_ne_zero_of_sum_ne_zero (by
+      have : ∑ i, P i i = 1 := htr
+      rw [this]; exact one_ne_zero)
+  set v : H → ℂ := fun i => P i j with hv
+  have hPv : P *ᵥ v = v := by
+    ext i
+    have := congrFun (congrFun hPP i) j
+    simpa [Matrix.mul_apply, mulVec, dotProduct] using this
+  have hv0 : v ≠ 0 := fun h => hj (congrFun h j)
+  set N := star v ⬝ᵥ v with hN
+  have hN0 : 0 ≤ N := dotProduct_star_self_nonneg v
+  have hNne : N ≠ 0 := fun h => hv0 (dotProduct_star_self_eq_zero.1 h)
+  obtain ⟨hre, him⟩ := Complex.nonneg_iff.1 hN0
+  have hNre : N = (N.re : ℂ) := Complex.ext (by simp) (by simp [him])
+  have hpos : 0 < N.re := lt_of_le_of_ne hre (fun h => hNne (by rw [hNre, ← h]; simp))
+  set s : ℝ := Real.sqrt N.re with hs
+  have hs0 : 0 < s := Real.sqrt_pos.2 hpos
+  have hss : s * s = N.re := Real.mul_self_sqrt hre
+  set ψ : H → ℂ := ((s : ℂ)⁻¹) • v with hψ
+  have hψψ : star ψ ⬝ᵥ ψ = 1 := by
+    rw [hψ, star_smul, smul_dotProduct, dotProduct_smul, ← hN, hNre, smul_eq_mul, smul_eq_mul]
+    have : (s : ℂ) ≠ 0 := by exact_mod_cast hs0.ne'
+    rw [← hss]; push_cast
+    simp only [star_inv₀, Complex.star_def, Complex.conj_ofReal]
+    field_simp
+  have hPψ : P *ᵥ ψ = ψ := by rw [hψ, mulVec_smul, hPv]
+  refine ⟨ψ, hψψ, hPψ, ?_⟩
+  set R := vecMulVec ψ (star ψ) with hR
+  have hRH : Rᴴ = R := by rw [hR, conjTranspose_vecMulVec, star_star]
+  have hPR : P * R = R := by rw [hR, mul_vecMulVec, hPψ]
+  have hRP : R * P = R := by
+    have := congrArg conjTranspose hPR
+    rwa [conjTranspose_mul, hRH, hH.eq] at this
+  have hRR : R * R = R := by
+    rw [hR, vecMulVec_mul_vecMulVec, hψψ, one_smul]
+  set Q := P - R with hQ
+  have hQH : Qᴴ = Q := by rw [hQ, conjTranspose_sub, hRH, hH.eq]
+  have hQQ : Q * Q = Q := by
+    rw [hQ, sub_mul, mul_sub, mul_sub, hPP, hPR, hRP, hRR]; abel
+  have hQtr : Q.trace = 0 := by
+    rw [hQ, trace_sub, htr, hR, trace_vecMulVec, dotProduct_comm, hψψ, sub_self]
+  have : Q = 0 := by
+    rw [← trace_conjTranspose_mul_self_eq_zero_iff, hQH, hQQ, hQtr]
+  exact (sub_eq_zero.1 this)
 
 end Generic
 
@@ -380,36 +460,87 @@ dimension `d`. -/
 noncomputable abbrev quditStabilizer : Subtheory (ZMod d) :=
   stabilizerSubtheory (W : PhaseSpace d → QuditOp d)
 
+theorem star_ω_mul_self (x : ZMod d) : star (ω x) * ω x = 1 := by
+  rw [star_ω, ← AddChar.map_add_eq_mul, neg_add_cancel, AddChar.map_zero_eq_one]
+
 /-- The Weyl superoperators `𝒲_a(·) = W_a (·) W_a†` compose according to the group law of phase
 space, `𝒲_a 𝒲_b = 𝒲_{a+b}` (Eq. (A4)). -/
 theorem superop_W_comp (a b : PhaseSpace d) :
     superop (W a) ∘ₗ superop (W b) = superop (W (a + b)) := by
-  sorry
+  obtain ⟨p, q⟩ := a
+  obtain ⟨p', q'⟩ := b
+  rw [← superop_mul, W_mul_W, superop_smul_of_star_mul_self (star_ω_mul_self _)]
+  rfl
 
 /-- The inverse of a Weyl superoperator, `𝒲_a⁻¹ = 𝒲_a† = 𝒲_{-a}` (Eq. (A5)). -/
 theorem superop_W_neg_comp (a : PhaseSpace d) :
     superop (W (-a)) ∘ₗ superop (W a) = LinearMap.id := by
-  sorry
+  rw [superop_W_comp, neg_add_cancel, W_zero, superop_one]
 
 /-- Weyl operators are Clifford unitaries. -/
 theorem isClifford_W (a : PhaseSpace d) : IsClifford (W : PhaseSpace d → QuditOp d) (W a) := by
-  sorry
+  refine ⟨W_mem_unitaryGroup a, fun b => ?_⟩
+  obtain ⟨p, q⟩ := a
+  obtain ⟨p', q'⟩ := b
+  exact ⟨(p', q'), _, W_conj_W p q p' q'⟩
 
 /-- The Hadamard gate is a Clifford unitary. -/
 theorem isClifford_hadamard : IsClifford (W : PhaseSpace d → QuditOp d) (hadamard d) := by
-  sorry
+  refine ⟨hadamard_mem_unitaryGroup, fun a => ?_⟩
+  obtain ⟨p, q⟩ := a
+  have e1 : W (p, q) = ω (p * q) • (W (-p, -q))ᴴ := by
+    rw [W_conjTranspose, smul_smul, ← AddChar.map_add_eq_mul]
+    simp
+  have e2 := hadamard_conj_W_conjTranspose (d := d) (-p) (-q)
+  rw [W_conjTranspose (-q)] at e2
+  rw [e1, Matrix.mul_smul, Matrix.smul_mul, e2, smul_smul, smul_smul]
+  exact ⟨_, _, rfl⟩
 
 /-- The eigenstates `|x⟩⟨x|` of `Z` are pure stabilizer states. -/
 theorem isPureStabilizerState_single (x : ZMod d) :
     IsPureStabilizerState (W : PhaseSpace d → QuditOp d) (Matrix.single x x 1) := by
-  sorry
+  refine ⟨Pi.single x 1, {(1, 0)}, fun _ => ω x, ?_, ?_, ?_⟩
+  · simp
+  · ext i j
+    simp only [Matrix.single_apply, vecMulVec_apply, Pi.star_apply, Pi.single_apply]
+    by_cases hi : i = x <;> by_cases hj : j = x <;> simp [hi, hj, eq_comm (a := x)]
+  · intro φ
+    simp only [Set.mem_singleton_iff, forall_eq, W_one_zero, Z, mulVec_diagonal]
+    constructor
+    · intro h
+      refine ⟨φ x, funext fun y => ?_⟩
+      have hy := congrFun h y
+      simp only [Pi.smul_apply, smul_eq_mul, mulVec_diagonal] at hy ⊢
+      by_cases hyx : y = x
+      · subst hyx; simp
+      · have hne : ω y ≠ ω x := fun e => hyx (ω_injective e)
+        have : φ y = 0 := by
+          have : (ω y - ω x) * φ y = 0 := by rw [sub_mul, hy, sub_self]
+          exact (mul_eq_zero.1 this).resolve_left (sub_ne_zero.2 hne)
+        simp [this, hyx]
+    · rintro ⟨z, rfl⟩
+      funext y
+      simp only [Pi.smul_apply, Pi.single_apply, smul_eq_mul, mulVec_diagonal]
+      by_cases hyx : y = x
+      · subst hyx; ring
+      · simp [hyx]
 
 /-- The rank-one spectral projectors of the Weyl operators (e.g. the eigenstates of `X` and of
 `Z`) are pure stabilizer states. -/
 theorem IsEigenProj.isPureStabilizerState {a : PhaseSpace d} {c : ℂ} {P : QuditOp d}
     (hP : IsEigenProj (W a) c P) (hrank : P.trace = 1) :
     IsPureStabilizerState (W : PhaseSpace d → QuditOp d) P := by
-  sorry
+  obtain ⟨ψ, hψψ, hPψ, hPeq⟩ := exists_eq_vecMulVec_of_trace_eq_one hP.isHermitian hP.mul_self hrank
+  refine ⟨ψ, {a}, fun _ => c, hψψ, hPeq, fun φ => ?_⟩
+  simp only [Set.mem_singleton_iff, forall_eq]
+  rw [← hP.mulVec_eq_iff]
+  constructor
+  · intro h
+    refine ⟨star ψ ⬝ᵥ φ, ?_⟩
+    conv_lhs => rw [← h, hPeq]
+    rw [vecMulVec_mulVec, op_smul_eq_smul]
+  · rintro ⟨z, rfl⟩
+    rw [mulVec_smul, hPψ]
 
 /-- Joint measurability of commuting Weyl operators: the product of spectral projectors of two
 commuting Weyl operators is an effect of the stabilizer subtheory. -/
