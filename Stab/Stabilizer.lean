@@ -874,13 +874,132 @@ theorem quditStabilizerTheory_isGPT : (quditStabilizerTheory d).IsGPT := by
       · show (_ • _)ᴴ = _
         rw [conjTranspose_smul, star_trivial, (ihg M hM).eq]
 
+/-- If `p'` and `q'` are coprime, then `k • (p', q') ≠ 0` in `ℤ_d × ℤ_d` for `0 < k < d`. -/
+theorem smul_coprime_ne_zero {p' q' : ℕ} (hcop : Nat.Coprime p' q') {k : ℕ} (hk0 : 0 < k)
+    (hkd : k < d) : ¬ ((k : ZMod d) * p' = 0 ∧ (k : ZMod d) * q' = 0) := by
+  rintro ⟨h1, h2⟩
+  have e1 : ((k * p' : ℕ) : ZMod d) = 0 := by push_cast; exact h1
+  have e2 : ((k * q' : ℕ) : ZMod d) = 0 := by push_cast; exact h2
+  rw [ZMod.natCast_eq_zero_iff] at e1 e2
+  have := Nat.dvd_gcd e1 e2
+  rw [Nat.gcd_mul_left, Nat.Coprime.gcd_eq_one hcop, mul_one] at this
+  exact absurd (Nat.le_of_dvd hk0 this) (not_le.2 hkd)
+
+/-- A telescoping identity used to show that `∑ₖ c⁻ᵏ Wᵏ` is an eigen-operator of `W`. -/
+theorem mul_sum_inv_pow_smul_pow {H : Type*} [Fintype H] [DecidableEq H] (M : Matrix H H ℂ)
+    {c θ : ℂ} {n : ℕ} (hc : c ≠ 0) (hM : M ^ (n + 1) = θ • 1) (hcθ : c ^ (n + 1) = θ) :
+    M * ∑ k ∈ Finset.range (n + 1), (c⁻¹) ^ k • M ^ k =
+      c • ∑ k ∈ Finset.range (n + 1), (c⁻¹) ^ k • M ^ k := by
+  rw [Finset.mul_sum, Finset.smul_sum, Finset.sum_range_succ, Finset.sum_range_succ']
+  congr 1
+  · refine Finset.sum_congr rfl fun k _ => ?_
+    rw [Matrix.mul_smul, ← pow_succ', smul_smul, show c * c⁻¹ ^ (k + 1) = c⁻¹ ^ k by
+      rw [pow_succ', ← mul_assoc, mul_inv_cancel₀ hc, one_mul]]
+  · rw [Matrix.mul_smul, ← pow_succ', hM, smul_smul, ← hcθ, pow_succ, ← mul_assoc,
+      inv_pow, inv_mul_cancel₀ (pow_ne_zero _ hc), one_mul, pow_zero, pow_zero, one_smul]
+
+/-- The Weyl operator `W (p', q')` with `p'`, `q'` coprime is nondegenerate: each of its
+spectral projectors is `0` or has trace one. -/
+theorem isEigenProj_nondegenerate_of_coprime (p' q' : ℕ) (hcop : Nat.Coprime p' q') :
+    ∀ (c : ℂ) (P : QuditOp d), IsEigenProj (W ((p' : ZMod d), (q' : ZMod d))) c P →
+      P = 0 ∨ P.trace = 1 := by
+  intro c P hP
+  set W0 := W ((p' : ZMod d), (q' : ZMod d)) with hW0
+  have hd : d ≠ 0 := NeZero.ne d
+  have htr : ∀ k, k < d → (W0 ^ k).trace = if k = 0 then (d : ℂ) else 0 := by
+    intro k hk
+    rcases Nat.eq_zero_or_pos k with rfl | hk0
+    · simp [Matrix.trace_one]
+    · have h1 := smul_coprime_ne_zero hcop hk0 hk
+      rw [hW0, W_pow, Matrix.trace_smul, trace_W]
+      simp [h1, hk0.ne']
+  obtain ⟨θ, hθ, hWd⟩ : ∃ θ : ℂ, θ ≠ 0 ∧ W0 ^ d = θ • 1 := by
+    refine ⟨_, ?_, by rw [hW0, W_pow, ZMod.natCast_self, zero_mul, zero_mul, W_zero_zero]⟩
+    intro h
+    have := norm_ω (d := d) (-((p' : ZMod d) * q' * ((d.choose 2 : ℕ) : ZMod d)))
+    rw [h, norm_zero] at this
+    exact zero_ne_one this
+  by_cases hP0 : P = 0
+  · exact Or.inl hP0
+  right
+  have hWkP : ∀ k, W0 ^ k * P = c ^ k • P := by
+    intro k
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      rw [pow_succ', Matrix.mul_assoc, ih, Matrix.mul_smul, hP.mul_eq_smul, smul_smul, pow_succ]
+  have hcθ : c ^ d = θ := by
+    have h := hWkP d
+    rw [hWd, Matrix.smul_mul, Matrix.one_mul] at h
+    have : (θ - c ^ d) • P = 0 := by rw [sub_smul, h, sub_self]
+    exact (sub_eq_zero.1 ((smul_eq_zero.1 this).resolve_right hP0)).symm
+  have hc : c ≠ 0 := by
+    rintro rfl
+    rw [zero_pow hd] at hcθ
+    exact hθ hcθ.symm
+  set Q : QuditOp d := (d : ℂ)⁻¹ • ∑ k ∈ Finset.range d, (c⁻¹) ^ k • W0 ^ k with hQ
+  have hdC : (d : ℂ) ≠ 0 := Nat.cast_ne_zero.2 hd
+  have hQP : Q * P = P := by
+    rw [hQ, Matrix.smul_mul, Finset.sum_mul]
+    have : ∀ k ∈ Finset.range d, (c⁻¹) ^ k • W0 ^ k * P = P := by
+      intro k _
+      rw [Matrix.smul_mul, hWkP, smul_smul, inv_pow, inv_mul_cancel₀ (pow_ne_zero _ hc), one_smul]
+    rw [Finset.sum_congr rfl this, Finset.sum_const, Finset.card_range, ← Nat.cast_smul_eq_nsmul ℂ,
+      smul_smul, inv_mul_cancel₀ hdC, one_smul]
+  have hWQ : W0 * Q = c • Q := by
+    obtain ⟨n, hn⟩ : ∃ n, d = n + 1 := Nat.exists_eq_succ_of_ne_zero hd
+    rw [hQ, Matrix.mul_smul, smul_comm c]
+    congr 1
+    have hWd' : W0 ^ (n + 1) = θ • 1 := by rw [← hn]; exact hWd
+    have hcθ' : c ^ (n + 1) = θ := by rw [← hn]; exact hcθ
+    have := mul_sum_inv_pow_smul_pow W0 hc hWd' hcθ'
+    rwa [← hn] at this
+  have hWP : Commute W0 P := hP.commute_of_commute (Commute.refl _)
+    (commute_conjTranspose_of_unitary (W_mem_unitaryGroup _) (Commute.refl _))
+  have hQPc : Commute Q P := by
+    rw [hQ]
+    refine Commute.smul_left (Commute.sum_left _ _ _ fun k _ => ?_) _
+    exact (hWP.pow_left k).smul_left _
+  have hPQ : P * Q = Q := by
+    apply matrix_ext_mulVec; intro v
+    rw [← Matrix.mulVec_mulVec]
+    refine (hP.mulVec_eq_iff _).2 ?_
+    rw [Matrix.mulVec_mulVec, hWQ, smul_mulVec]
+  have hPeq : P = Q := by rw [← hQP, hQPc.eq, hPQ]
+  rw [hPeq, hQ, Matrix.trace_smul, Matrix.trace_sum]
+  have : ∀ k ∈ Finset.range d, ((c⁻¹) ^ k • W0 ^ k).trace = if k = 0 then (d : ℂ) else 0 := by
+    intro k hk
+    rw [Matrix.trace_smul, htr k (Finset.mem_range.1 hk)]
+    split_ifs with h
+    · subst h; simp
+    · simp
+  rw [Finset.sum_congr rfl this, Finset.sum_ite_eq']
+  simp [Nat.pos_of_ne_zero hd, hdC]
+
 /-- Every Weyl operator commutes with a *nondegenerate* Weyl operator, i.e. one all of whose
 spectral projectors have rank at most one. (Write `a = g • a'` with `a'` of order `d` in
 `ℤ_d × ℤ_d`; then `W a'` has `d` distinct eigenvalues.) -/
 theorem exists_commute_nondegenerate (a : PhaseSpace d) :
     ∃ a' : PhaseSpace d, Commute (W a) (W a') ∧
       ∀ (c : ℂ) (P : QuditOp d), IsEigenProj (W a') c P → P = 0 ∨ P.trace = 1 := by
-  sorry
+  obtain ⟨p, q⟩ := a
+  by_cases hg : Nat.gcd p.val q.val = 0
+  · obtain ⟨hp, hq⟩ := Nat.gcd_eq_zero_iff.1 hg
+    have hp' : p = 0 := (ZMod.val_eq_zero p).1 hp
+    have hq' : q = 0 := (ZMod.val_eq_zero q).1 hq
+    refine ⟨((1 : ℕ), (0 : ℕ)), ?_, isEigenProj_nondegenerate_of_coprime 1 0 (by simp)⟩
+    subst hp' hq'
+    rw [W_zero_zero]; exact Commute.one_left _
+  · have hg0 : 0 < Nat.gcd p.val q.val := Nat.pos_of_ne_zero hg
+    refine ⟨((p.val / Nat.gcd p.val q.val : ℕ), (q.val / Nat.gcd p.val q.val : ℕ)), ?_,
+      isEigenProj_nondegenerate_of_coprime _ _ (Nat.coprime_div_gcd_div_gcd hg0)⟩
+    rw [W_commute_iff]
+    have e1 : p = ((Nat.gcd p.val q.val : ℕ) : ZMod d) * ((p.val / Nat.gcd p.val q.val : ℕ)) := by
+      rw [← Nat.cast_mul, Nat.mul_div_cancel' (Nat.gcd_dvd_left _ _), ZMod.natCast_zmod_val]
+    have e2 : q = ((Nat.gcd p.val q.val : ℕ) : ZMod d) * ((q.val / Nat.gcd p.val q.val : ℕ)) := by
+      rw [← Nat.cast_mul, Nat.mul_div_cancel' (Nat.gcd_dvd_right _ _), ZMod.natCast_zmod_val]
+    linear_combination (((q.val / Nat.gcd p.val q.val : ℕ) : ZMod d)) * e1 -
+      (((p.val / Nat.gcd p.val q.val : ℕ) : ZMod d)) * e2
 
 /-- Every spectral projector of a Weyl operator, of any rank, is a sum of pure stabilizer states
 (namely of eigenstates of a nondegenerate Weyl operator commuting with it). -/
