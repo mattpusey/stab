@@ -23,7 +23,7 @@ setting `Existence.GrossSys` that axiomatises the Weyl calculus used, instantiat
   phase space points whose Weyl operators stabilise the state (`GrossSys.prep_inCone`);
 * Clifford unitaries: `U W^G_b U† = χ(b) W^G_{S b}` with `S` additive and `χ` a character, so
   the Gross matrix of `U` is a character sum (`GrossSys.clifford_inCone`);
-* joint measurements of commuting Weyl operators: a spectral projector of `W_a` is `0` or
+* measurements of Weyl operators: a spectral projector of `W_a` is `0` or
   `(1/d) ∑_k ω(s k) W^G_{k a}`, and `tr (A_m P A_l P)` is again a product of character sums, so
   conjugation `X ↦ P X P` by a spectral projector preserves the cone (`GrossSys.measure_inCone`,
   `GrossSys.conj_inCone`). The joint eigenprojector of a commuting set is a product of such
@@ -32,9 +32,11 @@ setting `Existence.GrossSys` that axiomatises the Weyl calculus used, instantiat
   `tr (P A_l) = tr (P A_l P) ≥ 0` (`GrossSys.jointMeas_trace`);
 * discarding: `tr A_a = 1`.
 
-The Lüders state-update rule `ρ ↦ P ρ P` is not part of the stabilizer subtheory as formalised
-(measurements are destructive), but the argument above shows that Gross's representation
-represents it nonnegatively as well (`gross_luders_nonneg`).
+Neither the Lüders state-update rule `ρ ↦ P ρ P` nor the joint measurement of a commuting set of
+Weyl operators is part of the stabilizer subtheory as formalised (measurements are destructive
+measurements of single Weyl operators), but the argument above shows that Gross's
+representation represents both nonnegatively as well (`gross_luders_nonneg`,
+`GrossSys.jointMeas_trace`).
 -/
 
 open Matrix

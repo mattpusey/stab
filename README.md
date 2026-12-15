@@ -12,12 +12,14 @@ together with the representation (structure) theorem it relies on, from
 > *A structure theorem for generalized-noncontextual ontological models*,
 > [arXiv:2005.07161](https://arxiv.org/abs/2005.07161).
 
-**Status (branch `claude/original-statement-luders`): work in progress.** This branch reads the
-paper's definition of the stabilizer subtheory literally (destructive measurements of single Weyl
+**Status: complete** (branch `claude/original-statement-luders`). This branch reads the paper's
+definition of the stabilizer subtheory literally (destructive measurements of single Weyl
 operators), with no update rule and no joint measurements, and replaces the steps that seemed to
-need them by state-based arguments; see "Modelling choices". The branch `claude/pensive-meitner-16rdki` has the complete
-formalisation with joint measurements of commuting sets as generators. The intended content,
-once the remaining `sorry`s are closed (check with `lake env lean scripts/AxiomAudit.lean`):
+need them by state-based arguments; see "Modelling choices". (The branch
+`claude/pensive-meitner-16rdki` has the same results with joint measurements of commuting sets
+as generators.) Every statement is proved. There is no `sorry`, and no declaration depends on any
+axiom beyond Lean's standard three (`propext`, `Classical.choice`, `Quot.sound`); run
+`lake env lean scripts/AxiomAudit.lean` to check. This covers:
 
 * Theorem 1(a) (existence and uniqueness) and Theorem 1(b), single- and multi-particle, both for
   frame representations and for abstract diagram-preserving quasiprobability representations;

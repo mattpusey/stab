@@ -25,13 +25,12 @@ Modelling choices:
   spectral projector is an effect (`IsStabilizerProc.measure`). No joint measurements of
   commuting sets and no state-update rule (such as the Lüders rule) are assumed. Sequential
   composition after a measurement means "measure, then prepare".
-* For registers of several qudits the Lüders rule, and with it the joint measurement of any
-  commuting set of Weyl operators, is *derived* from these generators (with an ancilla, a
-  controlled Weyl gate and a destructive measurement of the ancilla), see `Stab.Luders`. For a
-  single qudit on its own it is not available, and the proof of the main theorem does not use
-  it: where Appendix C appeals to the joint measurement of two commuting Weyl operators
+* Where Appendix C appeals to the joint measurement of two commuting Weyl operators
   (Eq. (C19)), the formal proof uses instead that their joint eigenstates are stabilizer
-  *states* (`exists_joint_eigenbasis`).
+  *states* (`exists_joint_eigenbasis`); and where degenerate measurements need to be refined
+  (Lemma 3), it uses that every spectral projector of a Weyl operator is a sum of pure
+  stabilizer states (`IsEigenProj.eq_sum_isPureStabilizerState`). Both rely on item i) including
+  the joint eigenstates of *sets* of Weyl operators.
 * The deterministic effect (discarding) is a process; it is the measurement of the identity
   Weyl operator `W 0 = 1`.
 * States, effects and transformations may be subnormalised (they may include the probability of
@@ -623,6 +622,118 @@ theorem mem_span_real_of_isHermitian_eq_sum {T : Set (Matrix H H ℂ)} {ι : Typ
   exact Submodule.sum_mem _ fun i _ => Submodule.sum_mem _ fun c _ =>
     Submodule.smul_mem _ _ (hT i c)
 
+open scoped ComplexOrder in
+/-- An eigenvector of a unitary `U` with eigenvalue `c` is an eigenvector of `Uᴴ` with
+eigenvalue `star c`. -/
+theorem conjTranspose_mulVec_of_unitary {U : Matrix H H ℂ} (hU : U ∈ unitaryGroup H ℂ)
+    {v : H → ℂ} {c : ℂ} (hv : U *ᵥ v = c • v) : Uᴴ *ᵥ v = star c • v := by
+  by_cases hv0 : v = 0
+  · simp [hv0]
+  have hUU : Uᴴ * U = 1 := Matrix.mem_unitaryGroup_iff'.1 hU
+  have h1 : c • (Uᴴ *ᵥ v) = v := by
+    rw [← mulVec_smul, ← hv, mulVec_mulVec, hUU, one_mulVec]
+  have h2 : star (U *ᵥ v) ⬝ᵥ (U *ᵥ v) = star v ⬝ᵥ v := by
+    rw [star_mulVec, ← dotProduct_mulVec, mulVec_mulVec, hUU, one_mulVec]
+  rw [hv, star_smul, smul_dotProduct, dotProduct_smul, smul_smul, smul_eq_mul] at h2
+  have hN : star v ⬝ᵥ v ≠ 0 := fun h => hv0 (dotProduct_star_self_eq_zero.1 h)
+  have hcc : star c * c = 1 := by
+    have : (star c * c - 1) * (star v ⬝ᵥ v) = 0 := by rw [sub_mul, h2, one_mul, sub_self]
+    exact sub_eq_zero.1 ((mul_eq_zero.1 this).resolve_right hN)
+  calc Uᴴ *ᵥ v = (star c * c) • (Uᴴ *ᵥ v) := by rw [hcc, one_smul]
+    _ = star c • v := by rw [← smul_smul, h1]
+
+omit [DecidableEq H] in
+theorem IsJointEigenProj.congr {S : Set V} {c c' : V → ℂ} {P : Matrix H H ℂ}
+    (hP : IsJointEigenProj W S c P) (h : ∀ a ∈ S, c a = c' a) : IsJointEigenProj W S c' P :=
+  ⟨hP.isHermitian, hP.mul_self, fun ψ => by
+    rw [hP.mulVec_eq_iff]
+    exact forall₂_congr fun a ha => by rw [h a ha]⟩
+
+omit [DecidableEq H] in
+theorem IsJointEigenProj.mul_eq_smul {S : Set V} {c : V → ℂ} {P : Matrix H H ℂ}
+    (hP : IsJointEigenProj W S c P) {a : V} (ha : a ∈ S) : W a * P = c a • P := by
+  apply matrix_ext_mulVec; intro v
+  rw [← Matrix.mulVec_mulVec, smul_mulVec]
+  exact (hP.mulVec_eq_iff _).1 (by rw [mulVec_mulVec, hP.mul_self]) a ha
+
+/-- The joint eigenprojectors of a finite set of pairwise commuting unitaries resolve the
+identity: there is a finite set of pairwise orthogonal joint eigenprojectors summing to `1`. -/
+theorem exists_sum_isJointEigenProj [DecidableEq V] (hW : ∀ a, W a ∈ unitaryGroup H ℂ)
+    (T : Finset V) (hT : ∀ a ∈ T, ∀ b ∈ T, Commute (W a) (W b)) :
+    ∃ s : Finset (Matrix H H ℂ), (∀ ρ ∈ s, ∃ χ : V → ℂ, IsJointEigenProj W (↑T : Set V) χ ρ) ∧
+      (∀ ρ ∈ s, ∀ ρ' ∈ s, ρ ≠ ρ' → ρ * ρ' = 0) ∧ ∑ ρ ∈ s, ρ = 1 := by
+  classical
+  induction T using Finset.induction_on with
+  | empty =>
+    refine ⟨{1}, ?_, ?_, by simp⟩
+    · intro ρ hρ
+      rw [Finset.mem_singleton.1 hρ]
+      exact ⟨0, by simpa using isJointEigenProj_empty (W := W) 0⟩
+    · intro ρ hρ ρ' hρ' hne
+      rw [Finset.mem_singleton.1 hρ, Finset.mem_singleton.1 hρ'] at hne
+      exact absurd rfl hne
+  | insert x T hx ih =>
+    obtain ⟨s, hs1, hs2, hs3⟩ :=
+      ih (fun a ha b hb => hT a (Finset.mem_insert_of_mem ha) b (Finset.mem_insert_of_mem hb))
+    let Q : ℂ → Matrix H H ℂ := fun c => (existsUnique_isEigenProj (W x) c).exists.choose
+    have hQ : ∀ c, IsEigenProj (W x) c (Q c) := fun c =>
+      (existsUnique_isEigenProj (W x) c).exists.choose_spec
+    set R := (W x).charpoly.roots.toFinset with hR
+    have key : ∀ c, ∀ ρ ∈ s, Commute (Q c) ρ ∧
+        ∃ χ : V → ℂ, IsJointEigenProj W (↑(insert x T) : Set V) χ (Q c * ρ) := by
+      intro c ρ hρ
+      obtain ⟨χ, hχ⟩ := hs1 ρ hρ
+      have hχ' : IsJointEigenProj W (↑T : Set V) (Function.update χ x c) ρ :=
+        hχ.congr fun b hb => by
+          rw [Function.update_of_ne (by rintro rfl; exact hx hb)]
+      have hQ' : IsEigenProj (W x) (Function.update χ x c x) (Q c) := by
+        rw [Function.update_self]; exact hQ c
+      have := IsJointEigenProj.insert (hW x)
+        (fun b hb => hT x (Finset.mem_insert_self x T) b (Finset.mem_insert_of_mem hb)) hχ' hQ'
+      exact ⟨this.1, _, by rw [Finset.coe_insert]; exact this.2⟩
+    let f : ℂ × Matrix H H ℂ → Matrix H H ℂ := fun p => Q p.1 * p.2
+    have hmul : ∀ p ∈ R ×ˢ s, ∀ p' ∈ R ×ˢ s, f p * f p' = (Q p.1 * Q p'.1) * (p.2 * p'.2) := by
+      intro p hp p' hp'
+      have hc := (key p'.1 p.2 (Finset.mem_product.1 hp).2).1
+      simp only [f]
+      calc Q p.1 * p.2 * (Q p'.1 * p'.2) = Q p.1 * (p.2 * Q p'.1) * p'.2 := by
+            simp only [Matrix.mul_assoc]
+        _ = Q p.1 * (Q p'.1 * p.2) * p'.2 := by rw [hc.eq]
+        _ = _ := by simp only [Matrix.mul_assoc]
+    have horth : ∀ p ∈ R ×ˢ s, ∀ p' ∈ R ×ˢ s, p ≠ p' → f p * f p' = 0 := by
+      intro p hp p' hp' hne
+      rw [hmul p hp p' hp']
+      by_cases hc : p.1 = p'.1
+      · have hρ : p.2 ≠ p'.2 := fun h => hne (Prod.ext hc h)
+        rw [hs2 _ (Finset.mem_product.1 hp).2 _ (Finset.mem_product.1 hp').2 hρ, Matrix.mul_zero]
+      · rw [(hQ p.1).mul_eq_zero_of_ne (hW x) (hQ p'.1) hc, Matrix.zero_mul]
+    have hidem : ∀ p ∈ R ×ˢ s, f p * f p = f p := by
+      intro p hp
+      rw [hmul p hp p hp, (hQ p.1).mul_self]
+      obtain ⟨χ, hχ⟩ := hs1 p.2 (Finset.mem_product.1 hp).2
+      rw [hχ.mul_self]
+    set D := (R ×ˢ s).filter (fun p => f p ≠ 0) with hD
+    have hDsub : ∀ p ∈ D, p ∈ R ×ˢ s := fun p hp => (Finset.mem_filter.1 hp).1
+    refine ⟨D.image f, ?_, ?_, ?_⟩
+    · intro ρ hρ
+      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.1 hρ
+      exact (key p.1 p.2 (Finset.mem_product.1 (hDsub p hp)).2).2
+    · intro ρ hρ ρ' hρ' hne
+      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.1 hρ
+      obtain ⟨p', hp', rfl⟩ := Finset.mem_image.1 hρ'
+      exact horth p (hDsub p hp) p' (hDsub p' hp') (fun h => hne (h ▸ rfl))
+    · rw [Finset.sum_image]
+      · rw [hD, Finset.sum_filter_ne_zero, Finset.sum_product]
+        rw [Finset.sum_congr rfl fun c _ => (Finset.mul_sum s (fun ρ => ρ) (Q c)).symm]
+        simp_rw [hs3, Matrix.mul_one]
+        exact sum_eigenProj_eq_one (hW x) hQ
+      · intro p hp p' hp' hpp
+        by_contra hne
+        apply (Finset.mem_filter.1 hp).2
+        calc f p = f p * f p := (hidem p (hDsub p hp)).symm
+          _ = f p * f p' := by rw [← hpp]
+          _ = 0 := horth p (hDsub p hp) p' (hDsub p' hp') hne
+
 end Generic
 
 /-! ### The stabilizer subtheory of a single qudit -/
@@ -1031,6 +1142,101 @@ theorem IsEigenProj.eq_sum_isPureStabilizerState {a : PhaseSpace d} {c : ℂ} {P
         _ = Q x * Q y := by rw [← hxy]
         _ = 0 := (hQ x).mul_eq_zero_of_ne (W_mem_unitaryGroup a') (hQ y) hne
 
+open scoped ComplexOrder in
+/-- The commutant argument: if `M` is a *maximal* set of labels of commuting Weyl operators (every
+Weyl operator commuting with all `W m`, `m ∈ M`, has its label in `M`), then the joint
+eigenspaces of `M` are at most one-dimensional. -/
+theorem eq_smul_of_maximal {M : Set (PhaseSpace d)}
+    (hM : ∀ x, (∀ m ∈ M, Commute (W m) (W x)) → x ∈ M) {χ : PhaseSpace d → ℂ}
+    {ψ φ : ZMod d → ℂ} (hψ0 : ψ ≠ 0) (hψ : ∀ m ∈ M, W m *ᵥ ψ = χ m • ψ)
+    (hφ : ∀ m ∈ M, W m *ᵥ φ = χ m • φ) : ∃ z : ℂ, φ = z • ψ := by
+  classical
+  set T : QuditOp d := vecMulVec φ (star ψ) with hT
+  have hcomm : ∀ m ∈ M, W m * T = T * W m := by
+    intro m hm
+    have h1 : star ψ ᵥ* W m = star (star (χ m) • ψ) := by
+      rw [← conjTranspose_mulVec_of_unitary (W_mem_unitaryGroup m) (hψ m hm), star_mulVec,
+        conjTranspose_conjTranspose]
+    rw [hT, mul_vecMulVec, vecMulVec_mul, hφ m hm, h1, star_smul, star_star, vecMulVec_smul,
+      smul_vecMulVec]
+  have hcoef : ∀ x ∉ M, (T * W x).trace = 0 := by
+    intro x hx
+    obtain ⟨m, hm, hnc⟩ : ∃ m ∈ M, ¬ Commute (W m) (W x) := by
+      by_contra h; push Not at h; exact hx (hM x h)
+    have hUU : (W m)ᴴ * W m = 1 := mem_unitaryGroup_iff'.1 (W_mem_unitaryGroup m)
+    have hT' : T = (W m)ᴴ * T * W m := by
+      rw [Matrix.mul_assoc, ← hcomm m hm, ← Matrix.mul_assoc, hUU, Matrix.one_mul]
+    obtain ⟨p, q⟩ := m
+    obtain ⟨p', q'⟩ := x
+    have hω : ω (p * q' - q * p') ≠ 1 := by
+      rw [Ne, ω_eq_one_iff, ← W_commute_iff]; exact hnc
+    have e : (T * W (p', q')).trace = ω (p * q' - q * p') * (T * W (p', q')).trace := by
+      calc (T * W (p', q')).trace
+          = ((W (p, q))ᴴ * (T * W (p, q) * W (p', q'))).trace := by
+            conv_lhs => rw [hT']
+            simp only [Matrix.mul_assoc]
+        _ = (T * W (p, q) * W (p', q') * (W (p, q))ᴴ).trace := trace_mul_comm _ _
+        _ = (T * (W (p, q) * W (p', q') * (W (p, q))ᴴ)).trace := by
+            simp only [Matrix.mul_assoc]
+        _ = _ := by rw [W_conj_W, Matrix.mul_smul, trace_smul, smul_eq_mul]
+    have : (1 - ω (p * q' - q * p')) * (T * W (p', q')).trace = 0 := by
+      rw [sub_mul, one_mul, ← e, sub_self]
+    exact (mul_eq_zero.1 this).resolve_left (sub_ne_zero.2 (Ne.symm hω))
+  have hTψ : T *ᵥ ψ = ((d : ℂ)⁻¹ * ∑ x, (T * W x).trace * star (χ x)) • ψ := by
+    conv_lhs => rw [eq_sum_trace_mul_W T]
+    rw [smul_mulVec, sum_mulVec, ← smul_smul, Finset.sum_smul]
+    congr 1
+    refine Finset.sum_congr rfl fun x _ => ?_
+    rw [smul_mulVec]
+    by_cases hx : x ∈ M
+    · rw [conjTranspose_mulVec_of_unitary (W_mem_unitaryGroup x) (hψ x hx), smul_smul]
+    · rw [hcoef x hx, zero_smul, zero_mul, zero_smul]
+  have hTψ' : T *ᵥ ψ = (star ψ ⬝ᵥ ψ) • φ := by
+    rw [hT, vecMulVec_mulVec, op_smul_eq_smul]
+  have hN : star ψ ⬝ᵥ ψ ≠ 0 := fun h => hψ0 (dotProduct_star_self_eq_zero.1 h)
+  refine ⟨(star ψ ⬝ᵥ ψ)⁻¹ * ((d : ℂ)⁻¹ * ∑ x, (T * W x).trace * star (χ x)), ?_⟩
+  rw [← smul_smul, ← hTψ, hTψ', smul_smul, inv_mul_cancel₀ hN, one_smul]
+
+open scoped ComplexOrder in
+/-- A nonzero joint eigenprojector of a maximal set of commuting Weyl operators is a pure
+stabilizer state. -/
+theorem IsJointEigenProj.isPureStabilizerState_of_maximal {M : Set (PhaseSpace d)}
+    (hM : ∀ x, (∀ m ∈ M, Commute (W m) (W x)) → x ∈ M) {χ : PhaseSpace d → ℂ} {P : QuditOp d}
+    (hP : IsJointEigenProj (W : PhaseSpace d → QuditOp d) M χ P) (hP0 : P ≠ 0) :
+    IsPureStabilizerState (W : PhaseSpace d → QuditOp d) P := by
+  obtain ⟨j, hj⟩ : ∃ j, (fun i => P i j) ≠ 0 := by
+    by_contra h; push Not at h; apply hP0; ext i j; exact congrFun (h j) i
+  set u : ZMod d → ℂ := fun i => P i j with hu
+  have hPu : P *ᵥ u = u := by
+    ext i
+    have := congrFun (congrFun hP.mul_self i) j
+    simpa [Matrix.mul_apply, mulVec, dotProduct] using this
+  have hjoint : ∀ v, P *ᵥ v = v → ∀ m ∈ M, W m *ᵥ v = χ m • v := fun v hv =>
+    (hP.mulVec_eq_iff v).1 hv
+  have hN : star u ⬝ᵥ u ≠ 0 := fun h => hj (dotProduct_star_self_eq_zero.1 h)
+  have huP : star u ᵥ* P = star u := by
+    calc star u ᵥ* P = star u ᵥ* Pᴴ := by rw [hP.isHermitian.eq]
+      _ = star (P *ᵥ u) := (star_mulVec _ _).symm
+      _ = star u := by rw [hPu]
+  have hPeq : P = (star u ⬝ᵥ u)⁻¹ • vecMulVec u (star u) := by
+    apply matrix_ext_mulVec; intro v
+    obtain ⟨z, hz⟩ := eq_smul_of_maximal hM hj (hjoint u hPu)
+      (hjoint (P *ᵥ v) (by rw [mulVec_mulVec, hP.mul_self]))
+    have h1 : star u ⬝ᵥ (P *ᵥ v) = star u ⬝ᵥ v := by rw [dotProduct_mulVec, huP]
+    rw [smul_mulVec, vecMulVec_mulVec, op_smul_eq_smul, ← h1, hz, dotProduct_smul, smul_smul,
+      smul_eq_mul]
+    congr 1
+    field_simp
+  have htr : P.trace = 1 := by
+    rw [hPeq, trace_smul, trace_vecMulVec, smul_eq_mul, dotProduct_comm u]
+    exact inv_mul_cancel₀ hN
+  obtain ⟨ψ, hψψ, hPψ, hPeq'⟩ :=
+    exists_eq_vecMulVec_of_trace_eq_one hP.isHermitian hP.mul_self htr
+  have hψ0 : ψ ≠ 0 := by rintro rfl; simp at hψψ
+  refine ⟨ψ, M, χ, hψψ, hPeq', fun φ => ⟨fun h => eq_smul_of_maximal hM hψ0 (hjoint ψ hPψ) h, ?_⟩⟩
+  rintro ⟨z, rfl⟩ m hm
+  rw [mulVec_smul, hjoint ψ hPψ m hm, smul_comm]
+
 /-- Two commuting Weyl operators have a joint eigenbasis of pure stabilizer states: the identity
 is a sum of pure stabilizer states (rank-one projectors), each of which is an eigenoperator of
 both. (Extend `{a, b}` to a maximal set of pairwise commuting Weyl operators; its joint
@@ -1041,7 +1247,41 @@ theorem exists_joint_eigenbasis {a b : PhaseSpace d} (hab : Commute (W a) (W b))
       (∀ ρ ∈ s, IsPureStabilizerState (W : PhaseSpace d → QuditOp d) ρ ∧
         (∃ c : ℂ, W a * ρ = c • ρ) ∧ ∃ c' : ℂ, W b * ρ = c' • ρ) ∧
       ∑ ρ ∈ s, ρ = 1 := by
-  sorry
+  classical
+  obtain ⟨M, hM, hmax⟩ := Finset.exists_max_image
+    ((Finset.univ : Finset (Finset (PhaseSpace d))).filter
+      (fun T => a ∈ T ∧ b ∈ T ∧ ∀ x ∈ T, ∀ y ∈ T, Commute (W x) (W y))) Finset.card
+    ⟨{a, b}, Finset.mem_filter.2 ⟨Finset.mem_univ _, by simp, by simp, by
+      intro x hx y hy
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hx hy
+      rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
+      exacts [Commute.refl _, hab, hab.symm, Commute.refl _]⟩⟩
+  obtain ⟨-, haM, hbM, hMc⟩ := Finset.mem_filter.1 hM
+  have hmaxM : ∀ x, (∀ m ∈ (M : Set (PhaseSpace d)), Commute (W m) (W x)) →
+      x ∈ (M : Set (PhaseSpace d)) := by
+    intro x hx
+    by_contra hxM
+    have hmem : insert x M ∈ (Finset.univ : Finset (Finset (PhaseSpace d))).filter
+        (fun T => a ∈ T ∧ b ∈ T ∧ ∀ x ∈ T, ∀ y ∈ T, Commute (W x) (W y)) := by
+      refine Finset.mem_filter.2 ⟨Finset.mem_univ _, Finset.mem_insert_of_mem haM,
+        Finset.mem_insert_of_mem hbM, ?_⟩
+      intro y hy z hz
+      rcases Finset.mem_insert.1 hy with hy | hy <;> rcases Finset.mem_insert.1 hz with hz | hz
+      · rw [hy, hz]
+      · rw [hy]; exact (hx z hz).symm
+      · rw [hz]; exact hx y hy
+      · exact hMc y hy z hz
+    have := hmax _ hmem
+    rw [Finset.card_insert_of_notMem (fun h => hxM h)] at this
+    omega
+  obtain ⟨s, hs1, -, hs3⟩ :=
+    exists_sum_isJointEigenProj (W := (W : PhaseSpace d → QuditOp d)) W_mem_unitaryGroup M hMc
+  refine ⟨s.filter (· ≠ 0), ?_, by rw [Finset.sum_filter_ne_zero, hs3]⟩
+  intro ρ hρ
+  obtain ⟨hρs, hρ0⟩ := Finset.mem_filter.1 hρ
+  obtain ⟨χ, hχ⟩ := hs1 ρ hρs
+  exact ⟨hχ.isPureStabilizerState_of_maximal hmaxM hρ0, ⟨χ a, hχ.mul_eq_smul haM⟩,
+    χ b, hχ.mul_eq_smul hbM⟩
 
 /-- The single-qudit stabilizer subtheory is full-dimensional: its states span the Hermitian
 operators (since the Weyl operators span, so do their eigenstates), and so do its effects. -/
